@@ -104,6 +104,16 @@
                 "license": "MIT",
                 "name": "urllib3",
                 "version": "2.8.0"
+            },
+            {
+                "license": "Apache-2.0",
+                "name": "boto3",
+                "version": "1.44.9"
+            },
+            {
+                "license": "Apache-2.0",
+                "name": "botocore",
+                "version": "1.44.9"
             }
         ]
     }
