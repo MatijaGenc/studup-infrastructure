@@ -125,18 +125,18 @@ What the scanner did **not** verify:
 
 - [x] Compare A-072–A-088 with main — already complete before this task.
 - [ ] Resolve egress/logging/storage/state locking/monitoring and document Terraform vs
-  deploy-CI ownership — **partial only**. This task documents deploy-CI ownership for
-  Lambda artifact/code (`update-function-code`), migration bootstrap, rotation Lambda,
-  secrets and RDS console drift. It does not resolve the egress/logging/storage/state-lock
-  or monitoring settings.
+      deploy-CI ownership — **partial only**. This task documents deploy-CI ownership for
+      Lambda artifact/code (`update-function-code`), migration bootstrap, rotation Lambda,
+      secrets and RDS console drift. It does not resolve the egress/logging/storage/state-lock
+      or monitoring settings.
 - [x] Narrow broad `ignore_changes`; intentional drift has a reason and owner — **complete
   as a code/documentation change**.
 - [ ] CI validates formatting, provider/schema, security rules, packaging and reviewed
-  plans — **partial**. Formatting, provider/schema, security rules and packaging are
-  implemented. A reviewed plan needs AWS credentials and is owner-only, so this checkbox
-  cannot be claimed complete here.
+      plans — **partial**. Formatting, provider/schema, security rules and packaging are
+      implemented. A reviewed plan needs AWS credentials and is owner-only, so this checkbox
+      cannot be claimed complete here.
 - [ ] No unexpected destruction in the reviewed plan; do not apply to prove validation —
-  **owner-only**. Not verified here; no plan/apply was run.
+      **owner-only**. Not verified here; no plan/apply was run.
 
 ## 6. Remaining owner-only work
 

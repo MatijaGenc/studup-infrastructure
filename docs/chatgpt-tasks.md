@@ -246,7 +246,7 @@ Acceptance criteria:
 - [x] The website logo is a real home link: `/landing` when logged out and `/home` when logged in. It has an accessible Croatian name (e.g. “StudUp — početna”), keyboard focus, and standard open-in-new-tab behavior; clicking it never logs the user out or discards work silently.
 - [x] Provide an obvious home destination in desktop and mobile navigation; the active page is identified visually and with `aria-current`, beyond color alone.
 - [x] Use real links for page navigation and buttons for actions; browser Back/Forward, copied URLs, direct visits, refresh, and modified-click navigation work consistently.
-  **Resolved routing gap:** authentication destinations now encode mode/account type in copyable URLs. Modified-click preserves the original tab; refresh and Back/Forward retain the intended screen, with no credentials in URLs.
+      **Resolved routing gap:** authentication destinations now encode mode/account type in copyable URLs. Modified-click preserves the original tab; refresh and Back/Forward retain the intended screen, with no credentials in URLs.
 
 - [x] Mobile menu uses a readable 16–18px baseline rather than indiscriminate 28px button labels; target sizes come from padding/hit areas.
 - [x] Replace imperative class-list layout mutations with declarative state and CSS/MUI breakpoints where practical.

@@ -159,12 +159,12 @@ and subscription; it does not prove that CloudWatch alarm actions are wired corr
 - [ ] Ratify the error-budget policy and the release-freeze thresholds.
 - [ ] Confirm the SNS email subscription; add the backup route and decide on KMS.
 - [ ] Decide the crash-reporting provider (or record a deliberate "no provider" decision
-  with its risk), plus DPA, scrubbing and retention.
+      with its risk), plus DPA, scrubbing and retention.
 - [ ] Schedule and run the four drills; attach evidence and measured RTO/RPO.
 - [ ] Only after the above, add burn-rate/latency/freshness alarms in a reviewed
-  Terraform change and remove overlapping static alarms.
+      Terraform change and remove overlapping static alarms.
 - [ ] Record the exact date and approver in the task ledger; until then OPS-001 remains
-  a documentation draft, not live proof.
+      a documentation draft, not live proof.
 
 ## 8. What this document does not claim
 
