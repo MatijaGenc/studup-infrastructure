@@ -49,6 +49,16 @@
                 "license": "MIT",
                 "name": "mypy_extensions",
                 "version": "1.2.0"
+            },
+            {
+                "license": "MIT",
+                "name": "librt",
+                "version": "0.17.0"
+            },
+            {
+                "license": "MIT",
+                "name": "ruff",
+                "version": "0.17.6"
             }
         ]
     },
