@@ -1,17 +1,10 @@
 #!/usr/bin/env node
 const { existsSync, readFileSync, readdirSync, realpathSync, statSync } = require('node:fs')
 const { basename, dirname, extname, join, relative, resolve, sep } = require('node:path')
-const { scanForCredentials } = require('./publish-chatgpt-tasks.cjs')
+const { scanForCredentials } = require('./scan-document-credentials.cjs')
 
 const REPO_ROOT = resolve(__dirname, '..')
-const LEDGER_PATH = 'docs/chatgpt-tasks.md'
-const DEFAULT_DOC_FILES = [
-    'README.md',
-    'docs/PROJECT.md',
-    'docs/STATUS_GUIDE.md',
-    'docs/MOBILE_TODO_RECONCILIATION.md',
-    LEDGER_PATH,
-]
+const DEFAULT_DOC_FILES = ['README.md', 'docs/PROJECT.md', 'docs/STATUS_GUIDE.md']
 const ARCHIVE_DIRS = ['archive', 'docs/archive']
 const MARKDOWN_EXTENSIONS = new Set(['.md', '.markdown'])
 const PRIMARY_HEADING_PATTERN = /^###\s+([A-Z]+-\d{3})\s+—\s+(.+?)\s*$/
@@ -308,7 +301,7 @@ function lintProjectDocs(options = {}) {
         texts.set(file, validateDocument(absolute, file, root))
     }
 
-    const ledgerFile = options.ledgerPath === null ? null : toPosix(options.ledgerPath || LEDGER_PATH)
+    const ledgerFile = options.ledgerPath ? toPosix(options.ledgerPath) : null
     let ledger = { sections: [], complete: 0, open: 0, total: 0, header: null }
     if (ledgerFile) {
         const absolute = resolve(root, ledgerFile)

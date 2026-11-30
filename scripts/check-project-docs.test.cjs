@@ -36,7 +36,7 @@ function makeRepo(overrides = {}) {
 function run(files, options = {}) {
     const { root, files: docFiles } = makeRepo(files)
     try {
-        return lintProjectDocs({ root, files: docFiles, ...options })
+        return lintProjectDocs({ root, files: docFiles, ledgerPath: 'docs/chatgpt-tasks.md', ...options })
     } finally {
         rmSync(root, { recursive: true, force: true })
     }
@@ -212,5 +212,20 @@ test('a Markdown symlink cannot make the checker read outside the selected repos
     } finally {
         rmSync(root, { recursive: true, force: true })
         rmSync(outside, { recursive: true, force: true })
+    }
+})
+
+test('default documentation checks need no task ledger and do not inspect local planning files', () => {
+    const { root } = makeRepo({
+        'docs/STATUS_GUIDE.md': '# Status guide\n',
+        'local-development-tasks.md': `# Private planning\n\nghp_${'a'.repeat(36)}\n`,
+    })
+    try {
+        rmSync(join(root, 'docs/chatgpt-tasks.md'))
+        const result = lintProjectDocs({ root })
+        assert.equal(result.total, 0)
+        assert.deepEqual(result.files, ['README.md', 'docs/PROJECT.md', 'docs/STATUS_GUIDE.md'])
+    } finally {
+        rmSync(root, { recursive: true, force: true })
     }
 })

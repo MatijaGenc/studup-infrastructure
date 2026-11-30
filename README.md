@@ -1,76 +1,45 @@
-# StudUp Infrastructure
+# StudUp infrastructure
 
-Terraform-managed AWS infrastructure for the StudUp platform. The tracked `.tf` files
-are the source of truth for the intended infrastructure; a local plan or this README
-does not prove what is deployed.
+Terraform-managed AWS resources for StudUp: CloudFront/S3, API Gateway/Lambda, PostgreSQL/RDS, DNS/TLS, WAF, secrets and monitoring. Tracked Terraform is intended configuration; a README or local validation does not establish what is deployed.
 
-## Start here
+## Requirements and setup
 
-- [docs/PROJECT.md](docs/PROJECT.md) — canonical versioned project map: repositories, source
-  contracts, API boundaries, isolated test environments, quality gates, releases,
-  rollback and known limitations.
-- [docs/INCIDENT_RECOVERY_RUNBOOK.md](docs/INCIDENT_RECOVERY_RUNBOOK.md) — detection
-  sources, deploy rollback, migration failure, DB PITR, secret rotation and S3/CV/avatar
-  recovery, with owners and production-only commands.
-- [docs/OWNERSHIP_MATRIX.md](docs/OWNERSHIP_MATRIX.md) — who owns each remaining drift
-  exception, secret, log group, S3 bucket, SNS subscription and alarm, plus the open
-  egress/logging/storage/state-lock/monitoring decisions.
-- [docs/SLO_AND_ALERTING.md](docs/SLO_AND_ALERTING.md) — draft availability, latency,
-  error, DB-pool and job-delivery objectives with proposed burn rules, routing
-  placeholders, the missing crash-reporting decision and the live drills still required.
-  Not ratified and not live.
-- [docs/STATUS_GUIDE.md](docs/STATUS_GUIDE.md) — how this project distinguishes
-  implemented, validated, merged, deployed and live-verified work.
-- [docs/chatgpt-tasks.md](docs/chatgpt-tasks.md) — canonical published task ledger
-  snapshot. The editable master lives outside Git.
-- [docs/archive/infrastructure-readme-2026-11-06.md](docs/archive/infrastructure-readme-2026-11-06.md)
-  — historical README (captured 2026-11-06). Do not use it for current setup or status.
+Use Node.js 26 / npm 11, Python 3.12 and the Terraform version allowed by `providers.tf` and the committed provider lockfile. AWS CLI/profile access is needed for authorized remote plan/apply work, not ordinary validation.
 
-## Requirements
-
-- Node.js 26 and npm 11 (the versions used by `.github/workflows/validate.yml`)
-- Python 3.12 for the quality virtualenv and rotation Lambda checks
-- Terraform `>=1.6`
-- AWS CLI with an authenticated profile for plan/apply work
-
-## Setup and checks
-
-```bash
+```sh
 npm ci
 npm --prefix authorizer ci
 python3.12 -m venv .venv-quality
 .venv-quality/bin/pip install -r requirements-quality.txt
-npm run prepare          # points Git at .githooks; no-op outside a checkout with .git
-terraform init -backend=false -lockfile=readonly  # validation only, no remote backend
-npm run check            # typecheck, format check, lint, build, terraform validate, tests
+npm run prepare
+terraform init -backend=false -lockfile=readonly
+npm run check
 ```
 
-`npm run check` is read-only with respect to AWS: it does not run `terraform apply` or
-change remote state. Do not run destructive tests or applies against production.
+The virtual environment is local; do not commit it. `npm run check` runs types, formatting, lint, license inventory, actual package builds, packaged-runtime smoke, documentation checks, Terraform validation and tests. It does not run `terraform apply`. Follow [quality gates](QUALITY_GATES.md) when changing resources, providers or Lambda packages.
 
-## Infrastructure layout
+## Project and operations guides
 
-- Terraform roots: `providers.tf`, `variables.tf`, `data.tf`, `s3.tf`, `cloudfront.tf`,
-  `lambda.tf`, `rotation-lambda.tf`, `api-gateway.tf`, `rds.tf`, `route53.tf`, `acm.tf`,
-  `waf.tf`, `secrets-manager.tf`, `monitoring.tf`, `budget.tf`, `github-oidc.tf`,
-  `migration.tf`, `outputs.tf`.
-- Scripts: [scripts](scripts/) — hooks, quality checks, secret scan helpers and task
-  ledger publication.
-- CI and local gates: [.github/workflows](.github/workflows), [.githooks](.githooks).
-- Quality policy: [QUALITY_GATES.md](QUALITY_GATES.md).
-- Release/recovery and runtime records: [RELEASE_ROUTE_FIX.md](RELEASE_ROUTE_FIX.md),
-  [RCH001_CORS.md](RCH001_CORS.md), [RCH015_RUNTIME_DECLARATIONS.md](RCH015_RUNTIME_DECLARATIONS.md),
-  [CG001_VALIDATION.md](CG001_VALIDATION.md), [PRIVATE_CV_STORAGE.md](PRIVATE_CV_STORAGE.md).
+- [Project map](docs/PROJECT.md): repository contracts, setup, isolated tests, ownership and release boundaries.
+- [Status/evidence guide](docs/STATUS_GUIDE.md): implemented, validated, merged, deployed and live-verified are separate states.
+- [Incident recovery](docs/INCIDENT_RECOVERY_RUNBOOK.md): deploy rollback, migrations/PITR, secrets and object recovery.
+- [Ownership matrix](docs/OWNERSHIP_MATRIX.md): resource/deploy owners and unresolved operational decisions.
+- [SLO and alerting design](docs/SLO_AND_ALERTING.md): draft objectives and routing, not proof of live ratification.
+- [Admin security rollout](docs/admin-security-rollout.md): compatible release order, strict flags and rollback.
+- [Private CV storage](PRIVATE_CV_STORAGE.md): authorized private document boundaries.
 
-## Deploy access
+## Layout
 
-GitHub Actions uses OIDC roles from `github-oidc.tf` (main-branch scoped). Repository
-variables such as `AWS_BACKEND_DEPLOY_ROLE_ARN` and `AWS_FRONTEND_DEPLOY_ROLE_ARN` are
-configuration, not proof of a successful deployment. Treat deployment state as verified
-only from the exact commit, workflow run and live check that name it.
+Terraform roots describe network/database/API/storage/monitoring resources. `authorizer/` contains the JWT authorizer; `rotation-function/` contains database credential rotation. `cloudfront-functions/` owns exact SPA route handling. `scripts/` contains package, quality, documentation and secret checks. Workflows and local hooks are in `.github/workflows/` and `.githooks/`.
 
-## History
+CloudFront should serve known SPA routes while preserving missing asset and unknown-route behavior. Validate direct entry and refresh against the deployed function before publishing a frontend that introduces routes; local source tests alone do not prove CDN rollout.
 
-The previous README mixed dated August 2026 session logs with setup instructions. It is
-preserved, with a historical banner and archive-relative links, at
-[docs/archive/infrastructure-readme-2026-11-06.md](docs/archive/infrastructure-readme-2026-11-06.md).
+## Remote changes and deployment
+
+Use the configured remote state and an explicitly authenticated AWS profile for a reviewed plan. Never copy credentials or state contents into documentation, logs or task lists. Review drift, replacements/destruction, packaging, target ownership and rollback before an authorized apply. Do not apply merely to prove a check passed.
+
+GitHub deployment roles use OIDC and branch-scoped trust. Backend/frontend artifact deployment has separate responsibilities from Terraform resource ownership; see the project/ownership guides. Preserve two-hour application batching. Record the exact source, plan/artifact and successful target smoke before claiming deployment.
+
+## Documentation policy
+
+Git contains durable setup, architecture, contracts, runbooks and verification evidence. Active tasks and handoffs are kept only in the development workspace's `local-development-tasks.md`, outside every repository. Task publication has been removed; do not regenerate or commit a snapshot. [Documentation checks](scripts/check-project-docs.cjs) still validate local links/anchors and reject credential-like content without reading private planning files.

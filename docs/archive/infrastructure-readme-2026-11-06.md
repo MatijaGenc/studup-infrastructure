@@ -13,9 +13,9 @@ Terraform-managed AWS infrastructure for the StudUp platform.
 > synthetic testing, quality gates and current limitations — is in
 > [docs/PROJECT.md](../PROJECT.md).
 >
-> The canonical, versioned task ledger is [docs/chatgpt-tasks.md](../chatgpt-tasks.md).
+> Task planning is now local-only outside Git; use the current README for setup.
 > It is generated one-way from the local workspace master; see
-> [task ledger publication](../PROJECT.md#task-ledger-publication).
+> [task ledger publication](../PROJECT.md#local-planning-and-versioned-evidence).
 
 ## Resources Managed
 

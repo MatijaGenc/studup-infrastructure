@@ -28,8 +28,7 @@ single "done" claim.
   the change. Do not create a fresh ID to make an old unmet criterion disappear.
 - Partial work is reported as partial, with the parent ID and the specific remaining
   criteria. A child/delivery entry is an annotation, not a new completion unit.
-- Do not count local ledger checkmarks as merged or deployed. The canonical published
-  snapshot and remote evidence are separate.
+- Do not count local ledger checkmarks as merged or deployed. The local planning file is not published; remote evidence remains separate.
 
 ## Owner-blocked versus actionable
 

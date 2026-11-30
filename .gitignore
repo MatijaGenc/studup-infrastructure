@@ -10,3 +10,16 @@ node_modules/
 .ruff_cache/
 __pycache__/
 .mypy_cache/
+
+# Local development planning belongs outside this repository.
+**/local-development-tasks.md
+**/*tasks*.md
+**/*TASKS*.md
+**/*HANDOFF*.md
+**/*handoff*.md
+**/TODO*.md
+**/REMAINING-STORIES*.md
+/DOC001B_TASK_LEDGER.md
+/.local-task-history*
+
+/.venv-quality/
