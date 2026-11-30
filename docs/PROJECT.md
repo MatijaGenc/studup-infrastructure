@@ -16,10 +16,7 @@ names.
 | Shared         | [MatijaGenc/studup-shared](https://github.com/MatijaGenc/studup-shared) (`@studup/shared`)      | `studup-shared`                    | Zod contracts, enums and types (compiled JS)                                           | yarn 4.18.0       |
 | Infrastructure | this repository                                                                                 | `.`                                | Terraform-managed AWS (S3, CloudFront, Lambda, API Gateway, RDS, WAF, Secrets Manager) | npm (lockfile v3) |
 
-Web, backend and mobile declare Node `>=26`; all three pin the same
-`@studup/shared` revision in their `package.json`
-(`112e97841e8ced62e9a5dd843834fba988c89743`). Shared is a contracts package
-(`main: dist/index.js`), not a native module.
+Web, backend and mobile declare Node `>=26`. Each consumer pins its reviewed `@studup/shared` Git revision in `package.json` and its lockfile; those files are authoritative for the current revision. Shared is a contracts package (`main: dist/index.js`), not a native module.
 
 ## Source contracts and source of truth
 
