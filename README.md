@@ -16,7 +16,7 @@ terraform init -backend=false -lockfile=readonly
 npm run check
 ```
 
-The virtual environment is local; do not commit it. `npm run check` runs types, formatting, lint, license inventory, actual package builds, packaged-runtime smoke, documentation checks, Terraform validation and tests. It does not run `terraform apply`. Follow [quality gates](QUALITY_GATES.md) when changing resources, providers or Lambda packages.
+The virtual environment is local; do not commit it. `npm run check` first scans all tracked files for credentials, then runs types, formatting, lint, license inventory, actual package builds, packaged-runtime smoke, documentation checks, Terraform validation and tests. It does not run `terraform apply`. Follow [quality gates](QUALITY_GATES.md) when changing resources, providers or Lambda packages.
 
 ## Project and operations guides
 

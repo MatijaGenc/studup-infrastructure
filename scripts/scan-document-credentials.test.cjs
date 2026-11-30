@@ -10,7 +10,7 @@ test('credential matches return categories without revealing matched values', ()
     const examples = [
         [`ghp_${'a'.repeat(36)}`, 'GitHub token'],
         [`AKIA${'A'.repeat(16)}`, 'AWS access key id'],
-        ['-----BEGIN PRIVATE KEY-----', 'private key block'],
+        [['-----BEGIN', 'PRIVATE KEY-----'].join(' '), 'private key block'],
         ['postgresql://person:short@localhost/example', 'credential-bearing connection URL'],
         [`token=${'a'.repeat(24)}`, 'assigned secret value'],
     ]

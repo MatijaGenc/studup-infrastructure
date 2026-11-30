@@ -39,3 +39,7 @@ The migration bootstrap handler throws `not packaged`; it cannot execute migrati
 ## Dependency license metadata
 
 `licenses:check` runs in the mandatory chain before build. See [DEPENDENCY_LICENSES.md](DEPENDENCY_LICENSES.md) for scope, drift failures and explicitly unresolved findings. Passing metadata checks does not settle legal or distribution obligations.
+
+## Tracked-file secret scan
+
+The infrastructure check chain requires `secret:scan` before its other gates, including every code push. Missing the script or removing it from the chain fails closed. Synthetic credential/header test values must be assembled at runtime so the source scan remains enabled for tests; never add ignore rules to hide a genuine value.

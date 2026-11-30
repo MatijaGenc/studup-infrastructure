@@ -3,6 +3,7 @@ const { readFileSync } = require('node:fs')
 const { join } = require('node:path')
 
 const required = [
+    'secret:scan',
     'typecheck',
     'format:check',
     'lint',

@@ -23,6 +23,7 @@
     "qualityGates": {
         "manager": "npm",
         "gates": [
+            "secret:scan",
             "typecheck",
             "format:check",
             "lint",

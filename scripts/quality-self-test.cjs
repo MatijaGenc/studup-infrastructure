@@ -4,12 +4,12 @@ const { mkdtempSync, rmSync, writeFileSync, readFileSync, existsSync, chmodSync 
 const { tmpdir } = require('node:os')
 const { join } = require('node:path')
 const { loadCommands, runGateChain } = require('./check.cjs')
-for (const failingGate of ['typecheck', 'lint', 'build', 'test']) {
+for (const failingGate of ['secret:scan', 'typecheck', 'lint', 'build', 'test']) {
     test(`a failing ${failingGate} child stops later checks and preserves its failure`, () => {
         const dir = mkdtempSync(join(tmpdir(), 'studup-gates-'))
         try {
             const log = join(dir, 'executed.txt')
-            const names = ['typecheck', 'lint', 'build', 'test', 'must-not-run']
+            const names = ['secret:scan', 'typecheck', 'lint', 'build', 'test', 'must-not-run']
             const commands = names.map((name) => [
                 process.execPath,
                 '-e',
@@ -66,7 +66,7 @@ for (const deletion of [false, true]) {
     })
 }
 
-for (const gate of ['check:docs', 'validate:terraform', 'licenses:python:check']) {
+for (const gate of ['secret:scan', 'check:docs', 'validate:terraform', 'licenses:python:check']) {
     for (const omission of ['script', 'chain']) {
         test(`mandatory ${gate} cannot be disabled through the ${omission}`, () => {
             const dir = mkdtempSync(join(tmpdir(), 'studup-required-gate-'))
