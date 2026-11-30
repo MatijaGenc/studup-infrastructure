@@ -323,9 +323,7 @@ function lintProjectDocs(options = {}) {
 function main() {
     try {
         const result = lintProjectDocs()
-        console.log(
-            `Documentation checks passed: ${result.files.length} files; ${result.total} primary stories (${result.complete} complete, ${result.open} open or partial).`,
-        )
+        console.log(`Documentation checks passed: ${result.files.length} files.`)
     } catch (error) {
         process.stderr.write(`${error.message}\n`)
         process.exitCode = 1
