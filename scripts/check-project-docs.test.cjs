@@ -3,7 +3,7 @@ const assert = require('node:assert/strict')
 const { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } = require('node:fs')
 const { tmpdir } = require('node:os')
 const { dirname, join } = require('node:path')
-const { lintProjectDocs } = require('./check-project-docs.cjs')
+const { assertNoTrackedMarkdown, lintProjectDocs } = require('./check-project-docs.cjs')
 
 const VALID_LEDGER = [
     '# Ledger',
@@ -224,7 +224,24 @@ test('default documentation checks need no task ledger and do not inspect local 
         rmSync(join(root, 'docs/chatgpt-tasks.md'))
         const result = lintProjectDocs({ root })
         assert.equal(result.total, 0)
-        assert.deepEqual(result.files, ['README.md', 'docs/PROJECT.md', 'docs/STATUS_GUIDE.md'])
+        assert.deepEqual(result.files, [])
+    } finally {
+        rmSync(root, { recursive: true, force: true })
+    }
+})
+
+test('published Markdown is rejected, including uppercase and nested paths', () => {
+    assert.doesNotThrow(() => assertNoTrackedMarkdown(['src/index.ts', 'package.json']))
+    for (const path of ['README.md', 'AGENTS.MD', 'docs/setup.markdown', '.github/PULL_REQUEST_TEMPLATE.md']) {
+        assert.throws(() => assertNoTrackedMarkdown([path]), /Markdown documentation must remain local/)
+    }
+})
+
+test('a documentation-free checkout requires no local Markdown', () => {
+    const root = mkdtempSync(join(tmpdir(), 'studup-no-docs-'))
+    try {
+        assert.deepEqual(lintProjectDocs({ root }).files, [])
+        assert.throws(() => lintProjectDocs({ root, files: ['README.md'] }), /Missing required documentation/)
     } finally {
         rmSync(root, { recursive: true, force: true })
     }

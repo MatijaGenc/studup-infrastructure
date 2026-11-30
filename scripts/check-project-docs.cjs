@@ -1,11 +1,12 @@
 #!/usr/bin/env node
+const { execFileSync } = require('node:child_process')
 const { existsSync, readFileSync, readdirSync, realpathSync, statSync } = require('node:fs')
 const { basename, dirname, extname, join, relative, resolve, sep } = require('node:path')
 const { scanForCredentials } = require('./scan-document-credentials.cjs')
 
 const REPO_ROOT = resolve(__dirname, '..')
-const DEFAULT_DOC_FILES = ['README.md', 'docs/PROJECT.md', 'docs/STATUS_GUIDE.md']
-const ARCHIVE_DIRS = ['archive', 'docs/archive']
+const DEFAULT_DOC_FILES = []
+const ARCHIVE_DIRS = []
 const MARKDOWN_EXTENSIONS = new Set(['.md', '.markdown'])
 const PRIMARY_HEADING_PATTERN = /^###\s+([A-Z]+-\d{3})\s+—\s+(.+?)\s*$/
 const HEADING_PATTERN = /^\s{0,3}(#{1,6})\s+(.+?)\s*$/
@@ -320,8 +321,15 @@ function lintProjectDocs(options = {}) {
     return { files, ...ledger }
 }
 
+function assertNoTrackedMarkdown(files) {
+    const published = files.filter(isMarkdown)
+    if (published.length) throw new Error(`Markdown documentation must remain local: ${published.join(', ')}`)
+}
+
 function main() {
     try {
+        const tracked = execFileSync('git', ['ls-files', '-z'], { cwd: REPO_ROOT, encoding: 'utf8' }).split('\0').filter(Boolean)
+        assertNoTrackedMarkdown(tracked)
         const result = lintProjectDocs()
         console.log(`Documentation checks passed: ${result.files.length} files.`)
     } catch (error) {
@@ -331,6 +339,7 @@ function main() {
 }
 
 module.exports = {
+    assertNoTrackedMarkdown,
     DEFAULT_DOC_FILES,
     collectAnchors,
     collectDefaultDocFiles,

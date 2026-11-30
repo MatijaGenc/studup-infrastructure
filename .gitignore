@@ -40,3 +40,7 @@ __pycache__/
 /docs/PR-INTEGRATION-*.md
 /docs/UX-CONSISTENCY-*.md
 /docs/evidence/*.md
+
+# Keep all Markdown documentation in the private development workspace.
+*.[mM][dD]
+*.[mM][aA][rR][kK][dD][oO][wW][nN]
