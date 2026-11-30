@@ -2,6 +2,18 @@ function handler(event) {
     var request = event.request
     var uri = request.uri
     var routes = [
+        '/prijava',
+        '/privatnost',
+        '/pocetna',
+        '/nadi-posao',
+        '/nadi-studenata',
+        '/o-meni',
+        '/podrska',
+        '/zahtjevi-i-prigovori',
+        '/alarmi-za-poslove',
+        '/administracija',
+        '/obavijesti',
+
         '/landing',
         '/auth',
         '/privacy',
