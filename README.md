@@ -26,7 +26,7 @@ The virtual environment is local; do not commit it. `npm run check` first scans 
 - [Ownership matrix](docs/OWNERSHIP_MATRIX.md): resource/deploy owners and unresolved operational decisions.
 - [SLO and alerting design](docs/SLO_AND_ALERTING.md): draft objectives and routing, not proof of live ratification.
 - [Admin security rollout](docs/admin-security-rollout.md): compatible release order, strict flags and rollback.
-- [Private CV storage](PRIVATE_CV_STORAGE.md): authorized private document boundaries.
+- [Private CV storage](docs/gateway-and-storage.md): authorized private document boundaries.
 
 ## Layout
 
@@ -42,4 +42,6 @@ GitHub deployment roles use OIDC and branch-scoped trust. Backend/frontend artif
 
 ## Documentation policy
 
-Git contains durable setup, architecture, contracts, runbooks and verification evidence. Active tasks and handoffs are kept only in the development workspace's `local-development-tasks.md`, outside every repository. Task publication has been removed; do not regenerate or commit a snapshot. [Documentation checks](scripts/check-project-docs.cjs) still validate local links/anchors and reject credential-like content without reading private planning files.
+Git contains maintained setup, architecture, contracts, runbooks and automated tests. Active tasks and handoffs are kept only in the development workspace's `local-development-tasks.md`, outside every repository. Task publication has been removed; do not regenerate or commit a snapshot. [Documentation checks](scripts/check-project-docs.cjs) still validate local links/anchors and reject credential-like content without reading private planning files.
+
+Individual completed-task reports and dated verification summaries are private workspace history, not maintained repository documentation.

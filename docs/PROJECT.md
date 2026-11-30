@@ -125,13 +125,13 @@ review; EAS jobs stay opt-in and require repository credentials/`EXPO_TOKEN`.
 - [SLO_AND_ALERTING.md](SLO_AND_ALERTING.md) — proposed objectives, burn rules,
   routing placeholders, crash-reporting decision and required live drills. Draft; not
   live or ratified.
-- [RELEASE_ROUTE_FIX.md](../RELEASE_ROUTE_FIX.md) — routing/release fix notes.
+- [RELEASE_ROUTE_FIX.md](gateway-and-storage.md) — routing/release fix notes.
 - [github-oidc.tf](../github-oidc.tf) and [README](../README.md) — main-branch-scoped
   GitHub OIDC deploy roles.
 - [.github/workflows/validate.yml](../.github/workflows/validate.yml) and
   [.githooks/pre-push](../.githooks/pre-push) — CI and local gate enforcement.
-- [RCH001_CORS.md](../RCH001_CORS.md), [RCH015_RUNTIME_DECLARATIONS.md](../RCH015_RUNTIME_DECLARATIONS.md),
-  [CG001_VALIDATION.md](../CG001_VALIDATION.md) — runtime/CORS/validation records.
+- [RCH001_CORS.md](gateway-and-storage.md), [RCH015_RUNTIME_DECLARATIONS.md](gateway-and-storage.md),
+  [CG001_VALIDATION.md](gateway-and-storage.md) — runtime/CORS/validation records.
 
 Deployment records identify a commit and artifact; rollback must name the exact
 previous artifact used. Migration changes additionally require an empty-database
@@ -146,7 +146,7 @@ plan. These gates do not authorize resetting or baselining production.
   assert a legal operator, data-retention terms, code-signing identity, live signed
   provider/push delivery, store acceptance or proven rollback.
 - The historical infrastructure README is archived at
-  [docs/archive/infrastructure-readme-2026-11-06.md](archive/infrastructure-readme-2026-11-06.md).
+  [docs/archive/infrastructure-readme-2026-11-06.md](../QUALITY_GATES.md).
   Its August 2026 session claims must not be reused as current status.
 - Credential inventories referenced by SEC-001 are redacted from current docs. Do not
   copy credentials into documentation, fixtures or task records; owner revocation

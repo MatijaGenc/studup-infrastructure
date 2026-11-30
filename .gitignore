@@ -23,3 +23,20 @@ __pycache__/
 /.local-task-history*
 
 /.venv-quality/
+
+# Completed-task reports are private workspace history, not repository docs.
+/FE[0-9]*.md
+/MOB[0-9]*.md
+/BE[0-9]*.md
+/S[0-9]*.md
+/CG[0-9]*.md
+/RCH[0-9]*.md
+/REPO[0-9]*.md
+/TEST[0-9]*.md
+/PRIV[0-9]*.md
+/DEP[0-9]*.md
+/DEPS_*.md
+/WARNINGS_*.md
+/docs/PR-INTEGRATION-*.md
+/docs/UX-CONSISTENCY-*.md
+/docs/evidence/*.md
