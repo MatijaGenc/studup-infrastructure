@@ -2,7 +2,6 @@ name: Validate infrastructure and Lambda packages
 on:
     schedule:
         - cron: "27 */2 * * *"
-        - cron: "57 */2 * * *"
     pull_request:
     workflow_dispatch:
 permissions:
@@ -10,7 +9,7 @@ permissions:
 
 concurrency:
     group: ${{ github.workflow }}-${{ github.ref }}
-    cancel-in-progress: true
+    cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
     validation-needed:
@@ -39,13 +38,18 @@ jobs:
                         per_page: 100,
                       });
                       for (const run of runs) {
-                        if (run.id === context.runId || run.head_sha !== context.sha || run.event === 'pull_request') continue;
+                        if (run.id === context.runId || run.head_sha !== context.sha || run.head_branch !== 'main' || !['push', 'schedule', 'workflow_dispatch'].includes(run.event)) continue;
                         const jobs = await github.paginate(github.rest.actions.listJobsForWorkflowRun, {
                           ...context.repo,
                           run_id: run.id,
                           filter: 'latest',
                           per_page: 100,
                         });
+                        if (jobs.some(job => ['failure', 'timed_out', 'action_required', 'startup_failure'].includes(job.conclusion))) {
+                          core.info(`Scheduled retry paused: run ${run.id} failed for this revision. It is not validated. Push a fix or retry manually.`);
+                          core.setOutput('run', 'false');
+                          return;
+                        }
                         if (jobs.some(job => job.name === 'validate' && job.status === 'completed' && job.conclusion === 'success')) {
                           core.info(`Revision ${context.sha} passed validation in run ${run.id}.`);
                           core.setOutput('run', 'false');
