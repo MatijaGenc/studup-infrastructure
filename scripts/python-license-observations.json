@@ -124,6 +124,21 @@
                 "license": "Apache-2.0",
                 "name": "botocore",
                 "version": "1.44.9"
+            },
+            {
+                "license": "Apache-2.0",
+                "name": "boto3",
+                "version": "1.44.14"
+            },
+            {
+                "license": "Apache-2.0",
+                "name": "botocore",
+                "version": "1.44.14"
+            },
+            {
+                "license": "License :: OSI Approved :: BSD License",
+                "name": "pg8000",
+                "version": "1.31.7"
             }
         ]
     }
