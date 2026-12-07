@@ -215,7 +215,7 @@ test('a Markdown symlink cannot make the checker read outside the selected repos
     }
 })
 
-test('default documentation checks need no task ledger and do not inspect local planning files', () => {
+test('default documentation checks require only the root README and do not inspect local planning files', () => {
     const { root } = makeRepo({
         'docs/STATUS_GUIDE.md': '# Status guide\n',
         'local-development-tasks.md': `# Private planning\n\nghp_${'a'.repeat(36)}\n`,
@@ -224,24 +224,54 @@ test('default documentation checks need no task ledger and do not inspect local 
         rmSync(join(root, 'docs/chatgpt-tasks.md'))
         const result = lintProjectDocs({ root })
         assert.equal(result.total, 0)
-        assert.deepEqual(result.files, [])
+        assert.deepEqual(result.files, ['README.md'])
     } finally {
         rmSync(root, { recursive: true, force: true })
     }
 })
 
-test('published Markdown is rejected, including uppercase and nested paths', () => {
-    assert.doesNotThrow(() => assertNoTrackedMarkdown(['src/index.ts', 'package.json']))
-    for (const path of ['README.md', 'AGENTS.MD', 'docs/setup.markdown', '.github/PULL_REQUEST_TEMPLATE.md']) {
-        assert.throws(() => assertNoTrackedMarkdown([path]), /Markdown documentation must remain local/)
+test('explicit non-README documentation files still use the generic lint path', () => {
+    const result = run({
+        'README.md': '# Docs\n',
+        'docs/GUIDE.md': '# Guide\n\n[project](PROJECT.md#section)\n',
+        'docs/PROJECT.md': '# Project\n\n## Section\n',
+    })
+    assert.ok(result.files.includes('docs/GUIDE.md'))
+    assert.equal(result.total, 1)
+})
+
+test('tracked Markdown is allowed only at the exact root README.md path', () => {
+    assert.doesNotThrow(() => assertNoTrackedMarkdown(['README.md', 'src/index.ts', 'package.json']))
+    const rejected = [
+        'readme.md',
+        'Readme.md',
+        'README.MD',
+        'README.markdown',
+        'docs/README.md',
+        'AGENTS.md',
+        'AGENTS.MD',
+        'HANDOFF.md',
+        'TASKS.md',
+        'docs/chatgpt-tasks.md',
+        'complete-tasks.md',
+        'local-development-tasks.md',
+        '.github/PULL_REQUEST_TEMPLATE.md',
+    ]
+    for (const path of rejected) {
+        assert.throws(() => assertNoTrackedMarkdown([path]), /Tracked Markdown is restricted to the root README\.md/)
     }
 })
 
-test('a documentation-free checkout requires no local Markdown', () => {
-    const root = mkdtempSync(join(tmpdir(), 'studup-no-docs-'))
+test('a missing required root README fails closed for default and explicit checks', () => {
+    const root = mkdtempSync(join(tmpdir(), 'studup-no-readme-'))
     try {
-        assert.deepEqual(lintProjectDocs({ root }).files, [])
-        assert.throws(() => lintProjectDocs({ root, files: ['README.md'] }), /Missing required documentation/)
+        mkdirSync(join(root, 'docs'), { recursive: true })
+        writeFileSync(join(root, 'docs', 'PROJECT.md'), '# Project\n')
+        assert.throws(() => lintProjectDocs({ root }), /Missing required documentation file\(s\): README\.md/)
+        assert.throws(
+            () => lintProjectDocs({ root, files: ['README.md'] }),
+            /Missing required documentation file\(s\): README\.md/,
+        )
     } finally {
         rmSync(root, { recursive: true, force: true })
     }

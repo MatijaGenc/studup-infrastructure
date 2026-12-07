@@ -5,7 +5,8 @@ const { basename, dirname, extname, join, relative, resolve, sep } = require('no
 const { scanForCredentials } = require('./scan-document-credentials.cjs')
 
 const REPO_ROOT = resolve(__dirname, '..')
-const DEFAULT_DOC_FILES = []
+const DEFAULT_DOC_FILES = ['README.md']
+const ALLOWED_TRACKED_MARKDOWN = new Set(['README.md'])
 const ARCHIVE_DIRS = []
 const MARKDOWN_EXTENSIONS = new Set(['.md', '.markdown'])
 const PRIMARY_HEADING_PATTERN = /^###\s+([A-Z]+-\d{3})\s+—\s+(.+?)\s*$/
@@ -322,8 +323,13 @@ function lintProjectDocs(options = {}) {
 }
 
 function assertNoTrackedMarkdown(files) {
-    const published = files.filter(isMarkdown)
-    if (published.length) throw new Error(`Markdown documentation must remain local: ${published.join(', ')}`)
+    const published = files
+        .map(toPosix)
+        .filter(isMarkdown)
+        .filter((file) => !ALLOWED_TRACKED_MARKDOWN.has(file))
+    if (published.length) {
+        throw new Error(`Tracked Markdown is restricted to the root README.md: ${published.join(', ')}`)
+    }
 }
 
 function main() {
