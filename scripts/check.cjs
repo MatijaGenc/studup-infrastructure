@@ -13,6 +13,7 @@ const required = [
     'build',
     'validate:terraform',
     'test:quality',
+    'test:runtime',
 ]
 function runGateChain(commands, cwd, spawn = spawnSync) {
     for (const [command, ...args] of commands) {
