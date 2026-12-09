@@ -141,6 +141,26 @@ class RotationRuntimePackageValidation(unittest.TestCase):
         self.assertEqual(environment["AWS_EC2_METADATA_DISABLED"], "true")
         self.assertEqual(environment["AWS_ACCESS_KEY_ID"], "synthetic-rotation-runtime")
 
+    def test_interpreter_that_exits_without_running_validation_is_rejected(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            archive = root / "unvalidated.zip"
+            with zipfile.ZipFile(archive, "w") as package:
+                package.writestr("rotate.py", "placeholder")
+                package.writestr("global-bundle.pem", "placeholder")
+            interpreter = root / "misconfigured-python"
+            interpreter.write_text("#!/bin/sh\nexit 0\n")
+            interpreter.chmod(0o755)
+            result = subprocess.run(
+                [sys.executable, str(CHECKER), str(archive)],
+                env={**os.environ, "ROTATION_RUNTIME_PYTHON": str(interpreter)},
+                capture_output=True,
+                text=True,
+                timeout=5,
+            )
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn("did not confirm completion", self.output(result))
+
 
 if __name__ == "__main__":
     unittest.main()

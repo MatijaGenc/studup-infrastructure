@@ -16,6 +16,7 @@ import tempfile
 import zipfile
 
 DEFAULT_ARCHIVE = Path(__file__).resolve().parent.parent / "rotation-function.zip"
+COMPLETION_MARKER = "STUDUP_ROTATION_RUNTIME_OK"
 CHILD_TIMEOUT_SECONDS = 60
 MAX_MEMBER_BYTES = 256 * 1024 * 1024
 MAX_TOTAL_BYTES = 1024 * 1024 * 1024
@@ -267,6 +268,7 @@ if not connection.closed:
     raise AssertionError("the synthetic pg8000 connection was not closed")
 
 print("Packaged rotation function imported bundled dependencies, used the real CA-backed SSL context, and completed testSecret through a stubbed Secrets Manager client")
+print("STUDUP_ROTATION_RUNTIME_OK")
 """
 
 
@@ -302,6 +304,8 @@ def main(argv: list[str] | None = None) -> int:
         if result.returncode != 0:
             detail = (result.stdout + result.stderr).strip()
             raise PackageError(f"rotation runtime child failed:\n{detail}")
+        if not result.stdout.splitlines() or result.stdout.splitlines()[-1] != COMPLETION_MARKER:
+            raise PackageError("rotation runtime child did not confirm completion")
         sys.stdout.write(result.stdout)
         return 0
     except PackageError as error:
