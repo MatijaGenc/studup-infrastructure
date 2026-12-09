@@ -98,7 +98,7 @@ The authorizer has its own `package-lock.json` and is installed separately with
 ```bash
 npm run build              # Authorizer, rotation function, and placeholder package
 npm run build:placeholder  # Package the migration-runner placeholder only
-npm run test:runtime       # Authorizer runtime check
+npm run test:runtime       # Execute both built Lambda packages with isolated stubs
 npm run licenses:check
 npm run licenses:python:check
 ```
@@ -122,6 +122,16 @@ npm run check                # Full quality gate sequence
 For validation without AWS credentials, initialize the directory with
 `-backend=false`. Do not use the production CORS smoke as a
 local test.
+
+The rotation package check requires a Python 3.12 interpreter on PATH, or an
+explicit `ROTATION_RUNTIME_PYTHON` path to Python 3.12. Other versions are
+rejected. It extracts the built ZIP into temporary staging and imports its
+bundled dependencies and service models without host site-packages. Synthetic
+SDK responses and a database connection stub exercise the packaged handler and
+its real CA-backed TLS context; outbound socket connections are blocked. This
+does not perform a live rotation or certify production recovery. Rebuild the
+ZIP when a bundled dependency is missing; installing it globally cannot repair
+the isolated package check.
 
 ## Deployment boundary
 

@@ -1,9 +1,44 @@
 const { test } = require('node:test')
 const assert = require('node:assert/strict')
-const { mkdtempSync, rmSync, writeFileSync, readFileSync, existsSync, chmodSync } = require('node:fs')
+const { mkdtempSync, mkdirSync, rmSync, writeFileSync, readFileSync, existsSync, chmodSync } = require('node:fs')
 const { tmpdir } = require('node:os')
 const { join } = require('node:path')
 const { loadCommands, runGateChain } = require('./check.cjs')
+
+for (const failingPackage of ['authorizer', 'rotation']) {
+    test(`the packaged runtime command runs both checks and propagates ${failingPackage} failure`, () => {
+        const dir = mkdtempSync(join(tmpdir(), 'studup-runtime-wiring-'))
+        try {
+            const script = require('../package.json').scripts['test:runtime']
+            const log = join(dir, 'executed.txt')
+            mkdirSync(join(dir, 'scripts'))
+            mkdirSync(join(dir, '.venv-quality/bin'), { recursive: true })
+            writeFileSync(join(dir, 'package.json'), JSON.stringify({ scripts: { 'test:runtime': script } }))
+            writeFileSync(
+                join(dir, 'scripts/check-authorizer-runtime.mjs'),
+                `import { appendFileSync } from 'node:fs'; appendFileSync(${JSON.stringify(log)}, 'authorizer\\n'); process.exit(${failingPackage === 'authorizer' ? 17 : 0});`,
+            )
+            const python = join(dir, '.venv-quality/bin/python3')
+            writeFileSync(
+                python,
+                `#!/usr/bin/env node\nconst assert = require('node:assert/strict'); assert.deepEqual(process.argv.slice(2), ['scripts/check-rotation-runtime.py']); require('node:fs').appendFileSync(${JSON.stringify(log)}, 'rotation\\n'); process.exit(17);\n`,
+            )
+            chmodSync(python, 0o755)
+            const result = require('node:child_process').spawnSync('npm', ['run', 'test:runtime', '--silent'], {
+                cwd: dir,
+                env: process.env,
+                encoding: 'utf8',
+            })
+            assert.equal(result.status, 17, result.stderr)
+            assert.deepEqual(
+                readFileSync(log, 'utf8').trim().split('\n'),
+                failingPackage === 'authorizer' ? ['authorizer'] : ['authorizer', 'rotation'],
+            )
+        } finally {
+            rmSync(dir, { recursive: true, force: true })
+        }
+    })
+}
 for (const failingGate of ['secret:scan', 'typecheck', 'lint', 'build', 'test', 'test:runtime']) {
     test(`a failing ${failingGate} child stops later checks and preserves its failure`, () => {
         const dir = mkdtempSync(join(tmpdir(), 'studup-gates-'))
