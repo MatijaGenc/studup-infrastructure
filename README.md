@@ -17,10 +17,10 @@ function.
 ## Architecture
 
 Terraform configuration lives at the repository root. The `authorizer/`
-directory contains the API authorizer package. The `rotation-function/` and
-`migration-runner/` directories contain packaged Python artifacts. Shared
-scripts handle quality gates, secret scanning, dependency-license checks, and
-artifact packaging.
+directory contains the API authorizer package. The `rotation-function/`
+directory contains the Python 3.12 rotation handler; `migration-runner/`
+contains the Node.js 26 migration placeholder. Shared scripts handle quality
+gates, secret scanning, dependency-license checks, and artifact packaging.
 
 State is configured for an S3 backend in `providers.tf`. A normal remote-state
 initialization requires AWS access. Validation-only work uses a local
