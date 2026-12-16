@@ -5,5 +5,5 @@ librt==0.17.0
 mypy==2.4.1
 mypy-extensions==1.2.0
 pathspec==1.1.1
-ruff==0.17.6
+ruff==0.17.7
 typing-extensions==4.16.0
