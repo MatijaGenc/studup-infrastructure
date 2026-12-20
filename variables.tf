@@ -105,3 +105,9 @@ variable "admin_confirmation_enforcement" {
     error_message = "admin_confirmation_enforcement must be either \"compatibility\" or \"strict\"."
   }
 }
+
+variable "job_indefinite_writes_enabled" {
+  description = "Enable indefinite daily job writes only after nullable-schema, deployed-reader and rollback compatibility checks. Keep false during migration and runtime rollout."
+  type        = bool
+  default     = false
+}

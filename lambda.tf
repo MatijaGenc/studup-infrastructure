@@ -140,6 +140,7 @@ resource "aws_lambda_function" "data_handler" {
       APP_DATABASE_PORT                  = "5432"
       APP_DATABASE_SECRET_ID             = aws_secretsmanager_secret.app_database_password.name
       NODE_EXTRA_CA_CERTS                = "/var/task/global-bundle.pem"
+      JOB_INDEFINITE_WRITES_ENABLED      = tostring(var.job_indefinite_writes_enabled)
       APP_ADMIN_REASON_ENFORCEMENT       = var.admin_reason_enforcement
       APP_ADMIN_CONFIRMATION_ENFORCEMENT = var.admin_confirmation_enforcement
     }
