@@ -17,6 +17,13 @@ resource "aws_wafv2_web_acl" "rate_limit" {
       managed_rule_group_statement {
         vendor_name = "AWS"
         name        = "AWSManagedRulesCommonRuleSet"
+        # Preserve every other managed action; only the body-size label continues.
+        rule_action_override {
+          name = "SizeRestrictions_BODY"
+          action_to_use {
+            count {}
+          }
+        }
       }
     }
     visibility_config {
@@ -81,6 +88,80 @@ resource "aws_wafv2_web_acl" "rate_limit" {
       sampled_requests_enabled   = true
       cloudwatch_metrics_enabled = true
       metric_name                = "rate-limit-100-in-5-min"
+    }
+  }
+
+  # Consume the CRS label without allowing requests past the remaining rules.
+  # The backend still enforces the decoded 4 MiB CV limit and authentication.
+  rule {
+    name     = "body-size-except-owner-cv-upload"
+    priority = 4
+    action {
+      block {}
+    }
+    statement {
+      and_statement {
+        statement {
+          label_match_statement {
+            scope = "LABEL"
+            key   = "awswaf:managed:aws:core-rule-set:SizeRestrictions_Body"
+          }
+        }
+        statement {
+          not_statement {
+            statement {
+              and_statement {
+                statement {
+                  byte_match_statement {
+                    positional_constraint = "EXACTLY"
+                    search_string         = "userapi.studup.net"
+                    field_to_match {
+                      single_header {
+                        name = "host"
+                      }
+                    }
+                    text_transformation {
+                      priority = 0
+                      type     = "NONE"
+                    }
+                  }
+                }
+                statement {
+                  byte_match_statement {
+                    positional_constraint = "EXACTLY"
+                    search_string         = "POST"
+                    field_to_match {
+                      method {}
+                    }
+                    text_transformation {
+                      priority = 0
+                      type     = "NONE"
+                    }
+                  }
+                }
+                statement {
+                  byte_match_statement {
+                    positional_constraint = "EXACTLY"
+                    search_string         = "/data-api/users/me/cv"
+                    field_to_match {
+                      uri_path {}
+                    }
+                    text_transformation {
+                      priority = 0
+                      type     = "NONE"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+    visibility_config {
+      sampled_requests_enabled   = true
+      cloudwatch_metrics_enabled = true
+      metric_name                = "body-size-except-owner-cv-upload"
     }
   }
 
