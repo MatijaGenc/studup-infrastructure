@@ -82,7 +82,15 @@ async function main() {
         const requestEvent = JSON.parse(readFileSync(join(eventsDirectory, 'request-authorizer-event.json'), 'utf8'))
         const token = signToken({ exp: Math.floor(Date.now() / 1000) + 300, user })
 
-        const { handler } = await import(`${pathToFileURL(join(stage, 'index.mjs')).href}?runtime=${Date.now()}`)
+        // Lambda treats the first dot as the module/export separator; `.mjs`
+        // belongs to the archive filename, not the configured handler name.
+        const terraform = readFileSync(join(root, 'authorizer.tf'), 'utf8')
+        const configuredHandler = terraform.match(/handler\s*=\s*"([^"]+)"/)?.[1]
+        assert.ok(configuredHandler, 'Terraform must configure an authorizer handler')
+        const [moduleName, ...exportPath] = configuredHandler.split('.')
+        const exports = await import(`${pathToFileURL(join(stage, `${moduleName}.mjs`)).href}?runtime=${Date.now()}`)
+        const handler = exportPath.reduce((value, key) => value?.[key], exports)
+        assert.equal(typeof handler, 'function', 'Configured Lambda handler must resolve to a packaged function')
 
         const tokenResult = await handler({ ...tokenEvent, authorizationToken: `Bearer ${token}` })
         assert.equal(effect(tokenResult), 'Allow')

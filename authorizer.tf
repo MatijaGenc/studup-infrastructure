@@ -56,7 +56,7 @@ resource "aws_iam_role_policy" "api_authorizer_invoke" {
 resource "aws_lambda_function" "api_authorizer" {
   function_name    = "studup-api-authorizer"
   role             = aws_iam_role.api_authorizer.arn
-  handler          = "index.mjs.handler"
+  handler          = "index.handler"
   runtime          = "nodejs20.x"
   memory_size      = 128
   timeout          = 10
