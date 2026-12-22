@@ -164,3 +164,42 @@ notes out of commits.
   formatters, then recheck.
 - **Documentation check fails**: keep the root README accurate and its links
   valid. Task and handoff Markdown belongs only in local development storage.
+
+### Application internet egress
+
+`lambda_internet_egress_enabled` defaults to `false`. Production may opt in through
+its local, untracked plan variables only, preserving the existing strict admin
+settings and indefinite-job setting. The enabled configuration creates three
+private application subnets and one public managed NAT gateway in eu-south-1a.
+Only DataHandler and the outbox worker move; RDS, rotation, migration functions,
+existing subnet selection, database access and private endpoints remain intact.
+The S3 gateway endpoint also covers the new route tables.
+
+Budget for the regional NAT hourly charge, data processing, public IPv4 hourly
+charge, internet transfer and possible cross-AZ transfer. A single NAT bounds
+fixed cost but makes public outbound traffic from all three application AZs
+dependent on eu-south-1a. Brevo, Expo/web push and external job import need this
+outbound HTTPS path. No new inbound internet path is created.
+
+Before applying, save the production plan and review its JSON with
+`node scripts/check-email-egress-plan.cjs <plan.json>`. This guard expects a fresh
+enabled rollout (all dedicated resources created, both application updates and
+the S3 expansion), rejects unrelated changes and
+must supplement human review of endpoint routing and NAT references. If unrelated
+existing drift prevents a bounded full plan, an explicitly targeted networking
+preparation plan can be checked with the additional `--network-stage` argument.
+That mode requires all dedicated networking and S3 expansion, and forbids any
+Lambda or other unrelated changes. It does not complete the function cutover;
+review and preserve each live function revision, code and environment separately
+when moving only its VPC subnet IDs after networking is ready. Never publish
+plan files: they may contain sensitive values. Confirm the plan has no database,
+IAM, code, environment or maintenance-function changes. Verify database health,
+a controlled verification email and worker behavior after rollout.
+
+For rollback, first restore only the two application functions to their original
+subnet IDs and verify their updates and database health. Keep the NAT resources
+until dependent Lambda ENIs have released. Then remove the dedicated routes,
+associations, NAT, EIP and subnets, restoring the S3 route-table list last as
+appropriate. Do not blindly apply the disabled configuration as an emergency
+rollback: resource destruction must follow the function transition and ENI checks.
+The original subnet configuration restores the prior public-email outage.

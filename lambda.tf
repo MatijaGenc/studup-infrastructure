@@ -122,7 +122,7 @@ resource "aws_lambda_function" "data_handler" {
   s3_key        = var.lambda_s3_key
 
   vpc_config {
-    subnet_ids         = local.subnet_ids
+    subnet_ids         = local.application_subnet_ids
     security_group_ids = [aws_security_group.lambda_rds.id]
   }
 
@@ -145,6 +145,8 @@ resource "aws_lambda_function" "data_handler" {
       APP_ADMIN_CONFIRMATION_ENFORCEMENT = var.admin_confirmation_enforcement
     }
   }
+
+  depends_on = [aws_route.lambda_internet, aws_route_table_association.lambda_private, aws_vpc_endpoint.s3]
 
   # The backend release workflow deploys handler code with
   # `aws lambda update-function-code`; the Lambda API does not return
@@ -197,7 +199,7 @@ resource "aws_lambda_function" "outbox_worker" {
   s3_key        = var.outbox_worker_s3_key
 
   vpc_config {
-    subnet_ids         = local.subnet_ids
+    subnet_ids         = local.application_subnet_ids
     security_group_ids = [aws_security_group.lambda_rds.id]
   }
 
@@ -219,7 +221,7 @@ resource "aws_lambda_function" "outbox_worker" {
     }
   }
 
-  depends_on = [aws_cloudwatch_log_group.outbox_worker]
+  depends_on = [aws_cloudwatch_log_group.outbox_worker, aws_route.lambda_internet, aws_route_table_association.lambda_private, aws_vpc_endpoint.s3]
 
   # The backend release workflow deploys handler code with
   # `aws lambda update-function-code`; the Lambda API does not return

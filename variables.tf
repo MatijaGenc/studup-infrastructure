@@ -111,3 +111,9 @@ variable "job_indefinite_writes_enabled" {
   type        = bool
   default     = false
 }
+
+variable "lambda_internet_egress_enabled" {
+  description = "Opt in API and outbox worker to private subnets with one managed NAT gateway. Adds recurring NAT and public IPv4 costs."
+  type        = bool
+  default     = false
+}
