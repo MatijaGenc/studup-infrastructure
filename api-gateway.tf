@@ -65,7 +65,6 @@ resource "aws_api_gateway_authorizer" "dta_api" {
   name                             = "studup-jwt-authorizer"
   rest_api_id                      = aws_api_gateway_rest_api.dta_api.id
   authorizer_uri                   = aws_lambda_function.api_authorizer.invoke_arn
-  authorizer_credentials           = aws_iam_role.api_authorizer.arn
   type                             = "TOKEN"
   identity_source                  = "method.request.header.Authorization"
   authorizer_result_ttl_in_seconds = 300
@@ -208,7 +207,6 @@ resource "aws_api_gateway_authorizer" "data_api" {
   name                             = "studup-jwt-authorizer"
   rest_api_id                      = aws_api_gateway_rest_api.data_api.id
   authorizer_uri                   = aws_lambda_function.api_authorizer.invoke_arn
-  authorizer_credentials           = aws_iam_role.api_authorizer.arn
   type                             = "TOKEN"
   identity_source                  = "method.request.header.Authorization"
   authorizer_result_ttl_in_seconds = 300

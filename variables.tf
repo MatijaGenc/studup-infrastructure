@@ -33,7 +33,7 @@ variable "vapid_private_key" {
 variable "email_from_address" {
   description = "From email address"
   type        = string
-  default     = "up.stud.up@gmail.com"
+  default     = "noreply@studup.net"
 }
 
 variable "support_email" {
