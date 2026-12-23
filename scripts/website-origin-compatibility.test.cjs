@@ -11,7 +11,7 @@ const sources = Object.fromEntries(
         .map((name) => [name, readFileSync(join(root, name), 'utf8')]),
 )
 
-test('current HTTP website origins retain their serving and access dependencies', () => {
+test('reviewed REST/OAC migration retains routing and rollback dependencies', () => {
     requireWebsiteCompatibility(sources)
 })
 
@@ -28,16 +28,41 @@ test('comments and harmless whitespace do not change the compatibility contract'
 
 const mutations = [
     [
-        'HTTPS-only website endpoint',
+        'changed image origin',
         'cloudfront.tf',
-        'origin_protocol_policy = "http-only"',
-        'origin_protocol_policy = "https-only"',
+        'domain_name = aws_s3_bucket.profile_images.bucket_regional_domain_name',
+        'domain_name = aws_s3_bucket.website.bucket_regional_domain_name',
+    ],
+    ['missing policy import', 's3.tf', 'to = aws_s3_bucket_policy.website_cloudfront', 'to = aws_s3_bucket_policy.other'],
+    ['wrong import bucket', 's3.tf', 'id = "studup-website"', 'id = "other"'],
+    ['removed rollback public grant', 's3.tf', 'Sid       = "Statement1"', 'Sid       = "Changed"'],
+    ['widened OAC source', 's3.tf', '"AWS:SourceArn" = aws_cloudfront_distribution.studup.arn', '"AWS:SourceArn" = "*"'],
+    ['changed OAC principal', 's3.tf', 'Service = "cloudfront.amazonaws.com"', 'Service = "s3.amazonaws.com"'],
+    [
+        'wrong signing protocol',
+        'cloudfront.tf',
+        'signing_protocol                  = "sigv4"',
+        'signing_protocol                  = "other"',
     ],
     [
-        'REST endpoint without migration coverage',
+        'missing root redirect association',
         'cloudfront.tf',
-        'domain_name = aws_s3_bucket_website_configuration.website.website_endpoint',
-        'domain_name = aws_s3_bucket.website.bucket_regional_domain_name',
+        'function_arn = aws_cloudfront_function.root_redirect.arn',
+        '# function_arn = aws_cloudfront_function.root_redirect.arn',
+    ],
+    ['missing REST default index', 'cloudfront.tf', 'default_root_object = "index.html"', 'default_root_object = "other.html"'],
+
+    [
+        'unsigned OAC requests',
+        'cloudfront.tf',
+        'signing_behavior                  = "always"',
+        'signing_behavior                  = "never"',
+    ],
+    [
+        'website endpoint regression',
+        'cloudfront.tf',
+        'domain_name              = aws_s3_bucket.website.bucket_regional_domain_name',
+        'domain_name              = aws_s3_bucket_website_configuration.website.website_endpoint',
     ],
     ['missing root index', 's3.tf', 'suffix = "index.html"', '# suffix = "index.html"'],
     ['changed website error handling', 's3.tf', 'key = "index.html"', 'key = "error.html"'],
@@ -59,8 +84,8 @@ const mutations = [
     [
         'new global error fallback',
         'cloudfront.tf',
-        'aliases = ["www.studup.net"]',
-        'aliases = ["www.studup.net"]\n custom_error_response { error_code = 403 response_code = 200 response_page_path = "/index.html" }',
+        'aliases             = ["www.studup.net"]',
+        'aliases             = ["www.studup.net"]\n custom_error_response { error_code = 403 response_code = 200 response_page_path = "/index.html" }',
     ],
     // biome-ignore lint/suspicious/noTemplateCurlyInString: Terraform expression is literal.
     ['wildcard REST policy resource', 's3.tf', '"${aws_s3_bucket.profile_images.arn}/*"', '"*"'],
@@ -99,8 +124,8 @@ test('unrelated cache tuning and attribute order do not require migration', () =
     const tuned = original.replace('default_ttl = 86400', 'default_ttl = 43200')
     assert.notEqual(tuned, original, 'cache tuning control must modify source')
     const reordered = tuned.replace(
-        '    domain_name = aws_s3_bucket_website_configuration.website.website_endpoint\n    origin_id   = aws_s3_bucket_website_configuration.website.website_endpoint',
-        '    origin_id = aws_s3_bucket_website_configuration.website.website_endpoint\n    domain_name = aws_s3_bucket_website_configuration.website.website_endpoint',
+        '    domain_name              = aws_s3_bucket.website.bucket_regional_domain_name\n    origin_id                = aws_s3_bucket.website.bucket_regional_domain_name',
+        '    origin_id = aws_s3_bucket.website.bucket_regional_domain_name\n    domain_name = aws_s3_bucket.website.bucket_regional_domain_name',
     )
     assert.notEqual(reordered, tuned, 'attribute ordering control must modify source')
     requireWebsiteCompatibility({ ...sources, 'cloudfront.tf': reordered })
@@ -112,8 +137,8 @@ test('dynamic protected source shapes require explicit review', () => {
             requireWebsiteCompatibility({
                 ...sources,
                 'cloudfront.tf': sources['cloudfront.tf'].replace(
-                    'aliases = ["www.studup.net"]',
-                    'aliases = ["www.studup.net"]\n dynamic "custom_error_response" { for_each = [] content {} }',
+                    'aliases             = ["www.studup.net"]',
+                    'aliases             = ["www.studup.net"]\n dynamic "custom_error_response" { for_each = [] content {} }',
                 ),
             }),
         /website compatibility/,

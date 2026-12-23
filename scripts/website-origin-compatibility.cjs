@@ -68,6 +68,7 @@ function body(items) {
 
 function requireWebsiteCompatibility(sources) {
     const found = new Map()
+    const imports = []
     for (const [file, source] of Object.entries(sources)) {
         assert.ok(!file.endsWith('.tf.json'), 'website compatibility: Terraform JSON requires review')
         const items = tokens(source)
@@ -76,6 +77,12 @@ function requireWebsiteCompatibility(sources) {
                 !(items[index] === 'module' && items[index + 2] === '{'),
                 'website compatibility: module inventory requires review',
             )
+            if (items[index] === 'import' && items[index + 1] === '{') {
+                const end = endBlock(items, index + 1)
+                imports.push({ file, node: body(items.slice(index + 2, end - 1)) })
+                index = end - 1
+                continue
+            }
             if (items[index] !== 'resource') continue
             assert.equal(items[index + 3], '{', 'website compatibility: unsupported resource')
             const key = `${JSON.parse(items[index + 1])}.${JSON.parse(items[index + 2])}`
@@ -125,11 +132,39 @@ function requireWebsiteCompatibility(sources) {
             names.map((name) => `${type}.${name}`).sort(),
             `website compatibility: ${type} inventory changed`,
         )
-    inventory('aws_s3_bucket_policy', ['cv_files_https', 'profile_images_cloudfront', 'root_redirect_public_read'])
+    inventory('aws_s3_bucket_policy', [
+        'cv_files_https',
+        'profile_images_cloudfront',
+        'root_redirect_public_read',
+        'website_cloudfront',
+    ])
     inventory('aws_s3_bucket_website_configuration', ['website', 'root_redirect'])
     inventory('aws_s3_bucket_public_access_block', ['website', 'root_redirect', 'profile_images', 'cv_files'])
     inventory('aws_cloudfront_distribution', ['studup', 'root_redirect'])
-    const endpoint = (name) => `aws_s3_bucket_website_configuration.${name}.website_endpoint`
+    inventory('aws_cloudfront_origin_access_control', ['website'])
+    const oac = get('aws_cloudfront_origin_access_control', 'website')
+    attr(oac, 'origin_access_control_origin_type', '"s3"')
+    attr(oac, 'signing_behavior', '"always"')
+    attr(oac, 'signing_protocol', '"sigv4"')
+    const policyImports = imports.filter(
+        ({ node }) => node.attrs.get('to')?.join('') === 'aws_s3_bucket_policy.website_cloudfront',
+    )
+    assert.equal(policyImports.length, 1, 'website compatibility: existing website policy import required')
+    assert.equal(policyImports[0].file, 's3.tf', 'website compatibility: moved import requires review')
+    assert.deepEqual(
+        [...policyImports[0].node.attrs.keys()].sort(),
+        ['id', 'to'],
+        'website compatibility: literal import required',
+    )
+    attr(policyImports[0].node, 'id', '"studup-website"')
+    for (const name of ['spa_routing', 'root_redirect']) {
+        const fn = get('aws_cloudfront_function', name)
+        attr(fn, 'provider', 'aws.us-east-1')
+        attr(fn, 'runtime', '"cloudfront-js-2.0"')
+        attr(fn, 'publish', 'true')
+        attr(fn, 'code', `file("\${path.module}/cloudfront-functions/${name.replaceAll('_', '-')}.js")`)
+    }
+    const endpoint = (name) => `aws_s3_bucket.${name}.bucket_regional_domain_name`
     for (const [name, distributionName, originId] of [
         ['website', 'studup', endpoint('website')],
         ['root_redirect', 'root_redirect', '"studup-root-redirect"'],
@@ -151,6 +186,7 @@ function requireWebsiteCompatibility(sources) {
         for (const flag of ['block_public_acls', 'ignore_public_acls']) attr(access, flag, name === 'website' ? 'false' : 'true')
         const distribution = get('aws_cloudfront_distribution', distributionName)
         attr(distribution, 'enabled', 'true')
+        assert.ok(!distribution.attrs.has('depends_on'), 'website compatibility: distribution ordering requires review')
         const patterns = (distribution.blocks.get('ordered_cache_behavior') || []).map((entry) =>
             body(entry).attrs.get('path_pattern'),
         )
@@ -169,19 +205,35 @@ function requireWebsiteCompatibility(sources) {
             (origin) => JSON.stringify(origin.attrs.get('origin_id')) === JSON.stringify(tokens(originId)),
         )
         assert.equal(selected.length, 1, 'website compatibility: website origin identity changed')
+        assert.equal(origins.length, name === 'website' ? 3 : 1, 'website compatibility: origin inventory changed')
+        if (name === 'website') {
+            for (const [bucket, id] of [
+                ['profile_images', 'stud-up-profile-images'],
+                ['cv_files', 'stud-up-cv-files'],
+            ]) {
+                const origin = origins.find((entry) => entry.attrs.get('origin_id')?.join('') === JSON.stringify(id))
+                assert.ok(origin, 'website compatibility: dedicated origin missing')
+                attr(origin, 'domain_name', `aws_s3_bucket.${bucket}.bucket_regional_domain_name`)
+                attr(
+                    one(origin, 's3_origin_config'),
+                    'origin_access_identity',
+                    `aws_cloudfront_origin_access_identity.${bucket}.cloudfront_access_identity_path`,
+                )
+                assert.ok(!origin.attrs.has('origin_access_control_id'), 'website compatibility: existing OAI must remain')
+            }
+        }
         attr(selected[0], 'domain_name', endpoint(name))
-        attr(one(selected[0], 'custom_origin_config'), 'origin_protocol_policy', '"http-only"')
-        assert.ok(
-            !selected[0].attrs.has('origin_access_control_id') && !selected[0].blocks.has('s3_origin_config'),
-            'website compatibility: website origin authentication requires migration',
-        )
+        assert.ok(!selected[0].blocks.has('custom_origin_config'), 'website compatibility: REST origin required')
+        attr(selected[0], 'origin_access_control_id', 'aws_cloudfront_origin_access_control.website.id')
+        attr(one(selected[0], 's3_origin_config'), 'origin_access_identity', '""')
         const behavior = one(distribution, 'default_cache_behavior')
         attr(behavior, 'target_origin_id', originId)
         attr(behavior, 'viewer_protocol_policy', '"redirect-to-https"')
+        const association = one(behavior, 'function_association')
+        attr(association, 'event_type', '"viewer-request"')
+        attr(association, 'function_arn', `aws_cloudfront_function.${name === 'website' ? 'spa_routing' : 'root_redirect'}.arn`)
         if (name === 'website') {
-            const association = one(behavior, 'function_association')
-            attr(association, 'event_type', '"viewer-request"')
-            attr(association, 'function_arn', 'aws_cloudfront_function.spa_routing.arn')
+            attr(distribution, 'default_root_object', '"index.html"')
             const ordered = (distribution.blocks.get('ordered_cache_behavior') || []).map(body)
             for (const [pattern, target] of [
                 ['index.html', originId],
@@ -201,6 +253,7 @@ function requireWebsiteCompatibility(sources) {
         ['profile_images_cloudfront', 'profile_images'],
         ['cv_files_https', 'cv_files'],
         ['root_redirect_public_read', 'root_redirect'],
+        ['website_cloudfront', 'website'],
     ]) {
         const policy = get('aws_s3_bucket_policy', name)
         attr(policy, 'bucket', `aws_s3_bucket.${bucket}.id`)
@@ -236,21 +289,29 @@ function requireWebsiteCompatibility(sources) {
         assert.deepEqual(list.slice(index), [']'], 'website compatibility: literal Statement objects required')
         assert.equal(
             statements.length,
-            bucket === 'profile_images' ? 2 : 1,
+            ['profile_images', 'website'].includes(bucket) ? 2 : 1,
             'website compatibility: unexpected policy statements',
         )
         for (const [statementIndex, { node, text }] of statements.entries()) {
+            const oacGrant = bucket === 'website' && statementIndex === 1
             const deny = bucket === 'cv_files' || (bucket === 'profile_images' && statementIndex === 1)
             assert.equal(node.blocks.size, 0, 'website compatibility: unsupported statement blocks')
             assert.deepEqual(
                 [...node.attrs.keys()].sort(),
-                (deny
+                (deny || oacGrant
                     ? ['Sid', 'Effect', 'Principal', 'Action', 'Resource', 'Condition']
                     : ['Sid', 'Effect', 'Principal', 'Action', 'Resource']
                 ).sort(),
                 'website compatibility: unsupported statement fields',
             )
-            if (deny) {
+            if (oacGrant) {
+                attr(node, 'Sid', '"AllowCloudFrontOAC"')
+                attr(node, 'Effect', '"Allow"')
+                attr(node, 'Principal', '{ Service = "cloudfront.amazonaws.com" }')
+                attr(node, 'Action', '"s3:GetObject"')
+                attr(node, 'Resource', `"\${aws_s3_bucket.website.arn}/*"`)
+                attr(node, 'Condition', '{ StringEquals = { "AWS:SourceArn" = aws_cloudfront_distribution.studup.arn } }')
+            } else if (deny) {
                 attr(node, 'Effect', '"Deny"')
                 attr(node, 'Principal', '"*"')
                 attr(node, 'Action', '"s3:*"')
@@ -269,7 +330,12 @@ function requireWebsiteCompatibility(sources) {
                         : '"*"',
                 )
                 // Terraform interpolation is an intentional literal source contract.
-                attr(node, 'Resource', `"\${aws_s3_bucket.${bucket}.arn}/*"`)
+                if (bucket === 'website') attr(node, 'Sid', '"Statement1"')
+                attr(
+                    node,
+                    'Resource',
+                    bucket === 'website' ? '"arn:aws:s3:::studup-website/*"' : `"\${aws_s3_bucket.${bucket}.arn}/*"`,
+                )
             }
         }
     }

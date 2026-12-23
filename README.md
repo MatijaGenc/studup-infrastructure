@@ -204,11 +204,55 @@ appropriate. Do not blindly apply the disabled configuration as an emergency
 rollback: resource destruction must follow the function transition and ENI checks.
 The original subnet configuration restores the prior public-email outage.
 
-The mandatory website-origin compatibility gate preserves the reviewed HTTP S3 website
-endpoint dependencies: index/error serving, SPA and separate image/CV behaviors,
-canonical redirect, and current access-policy shapes. It scans root Terraform files and
-rejects unfamiliar or moved protected resources and policy inventories. This
-deliberately narrow source contract is not a general Terraform validator or evidence of
-live configuration. Replace it with reviewed REST/OAC, root-redirect, access rollout and
-rollback coverage before migrating these origins or adding website transport denies; the
-current website policy itself remains unmanaged by this source.
+### Website HTTPS origin migration (prepared source only)
+
+Stage 1 moves both CloudFront origins to regional S3 REST endpoints using OAC
+with `always` SigV4 signing (HTTPS to S3). The www distribution serves `/` through
+`index.html` and retains the explicit SPA route allowlist and separate image/CV
+behaviors. Unknown GET/HEAD browser navigations requesting HTML receive a bounded
+edge-generated 404. Missing assets and requests without HTML acceptance retain
+REST errors (typically 403 without ListBucket); no global 403/404 fallback or
+ListBucket grant is added.
+The apex viewer-request function redirects to HTTPS www, preserving path and query.
+It handles every apex request, so no apex CloudFront read grant is added.
+
+The existing `studup-website` policy is adopted with a declarative import, then
+updated to add only CloudFront GetObject access scoped to the exact www
+distribution ARN. Its existing `Statement1` public GetObject grant is preserved.
+Both S3 website configurations, public-access settings and the apex public policy
+remain available for rollback and direct consumers. No website transport deny is
+introduced. Image OAI access and private CV access remain unchanged.
+
+Before any apply, review a saved deployment plan: expect one policy import/update,
+one OAC and one published apex function creation, an existing SPA function
+update, and the two distribution updates. Confirm provider support and absence of unrelated drift, replacements or
+bucket changes. Terraform supports declarative imports in the pinned 1.15.8.
+The policy references the existing www distribution ARN; distributions deliberately
+do not depend on the policy, avoiding a dependency cycle. The retained public grant
+allows the distribution transition while the scoped grant is installed.
+
+After an approved deployment, verify `/`, known SPA routes, genuine missing paths,
+assets, image query versions, unsigned CV denial, and apex paths/repeated queries.
+Wait for both distributions to finish deploying. Stage 2 private hardening requires
+separate review after serving proof and a decision about direct website consumers.
+
+Rollback requires separately reviewed phases, including an explicit update and
+review of the compatibility guard for R1:
+
+1. R1: retain the managed website policy/import, public grants, public-access
+   settings, both website configurations, apex function association and OAC.
+   Restore both distributions to their previous website origins and targets.
+   Wait until **both** distributions are `Deployed` and verify serving.
+2. R2: remove only the apex function association, then wait for the apex
+   distribution to become `Deployed` and verify the baseline website redirect.
+3. R3: optionally clean up unused function/OAC resources in a separately reviewed
+   plan after the preceding checks.
+
+Do not roll back by reverting the entire migration: that could delete the adopted
+bucket policy. Retain its Terraform resource/import even when restoring only the
+original public grant. Previously cached permanent redirects cannot be recalled;
+clients may retain the migration's query handling until their cached 301 expires.
+
+The mandatory compatibility gate checks the reviewed literal REST/OAC, import,
+policy, routing and rollback source shapes. It rejects unfamiliar protected shapes;
+it is neither a general Terraform parser nor evidence of live configuration.

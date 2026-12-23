@@ -7,6 +7,22 @@ resource "aws_cloudfront_function" "spa_routing" {
   code     = file("${path.module}/cloudfront-functions/spa-routing.js")
 }
 
+resource "aws_cloudfront_origin_access_control" "website" {
+  name                              = "studup-website"
+  origin_access_control_origin_type = "s3"
+  signing_behavior                  = "always"
+  signing_protocol                  = "sigv4"
+}
+
+resource "aws_cloudfront_function" "root_redirect" {
+  provider = aws.us-east-1
+  name     = "studup-root-redirect"
+  runtime  = "cloudfront-js-2.0"
+  comment  = "Redirect every apex request to the canonical HTTPS www host"
+  publish  = true
+  code     = file("${path.module}/cloudfront-functions/root-redirect.js")
+}
+
 resource "aws_cloudfront_distribution" "studup" {
   enabled         = true
   comment         = ""
@@ -15,16 +31,15 @@ resource "aws_cloudfront_distribution" "studup" {
   is_ipv6_enabled = true
   web_acl_id      = aws_wafv2_web_acl.cloudfront.arn
 
-  aliases = ["www.studup.net"]
+  aliases             = ["www.studup.net"]
+  default_root_object = "index.html"
 
   origin {
-    domain_name = aws_s3_bucket_website_configuration.website.website_endpoint
-    origin_id   = aws_s3_bucket_website_configuration.website.website_endpoint
-    custom_origin_config {
-      http_port              = 80
-      https_port             = 443
-      origin_protocol_policy = "http-only"
-      origin_ssl_protocols   = ["TLSv1.2"]
+    domain_name              = aws_s3_bucket.website.bucket_regional_domain_name
+    origin_id                = aws_s3_bucket.website.bucket_regional_domain_name
+    origin_access_control_id = aws_cloudfront_origin_access_control.website.id
+    s3_origin_config {
+      origin_access_identity = ""
     }
   }
 
@@ -48,7 +63,7 @@ resource "aws_cloudfront_distribution" "studup" {
 
   ordered_cache_behavior {
     path_pattern               = "index.html"
-    target_origin_id           = aws_s3_bucket_website_configuration.website.website_endpoint
+    target_origin_id           = aws_s3_bucket.website.bucket_regional_domain_name
     viewer_protocol_policy     = "redirect-to-https"
     allowed_methods            = ["GET", "HEAD"]
     cached_methods             = ["GET", "HEAD"]
@@ -78,7 +93,7 @@ resource "aws_cloudfront_distribution" "studup" {
   }
 
   default_cache_behavior {
-    target_origin_id           = aws_s3_bucket_website_configuration.website.website_endpoint
+    target_origin_id           = aws_s3_bucket.website.bucket_regional_domain_name
     viewer_protocol_policy     = "redirect-to-https"
     allowed_methods            = ["GET", "HEAD"]
     cached_methods             = ["GET", "HEAD"]
@@ -209,13 +224,11 @@ resource "aws_cloudfront_distribution" "root_redirect" {
   aliases = ["studup.net"]
 
   origin {
-    domain_name = aws_s3_bucket_website_configuration.root_redirect.website_endpoint
-    origin_id   = "studup-root-redirect"
-    custom_origin_config {
-      http_port              = 80
-      https_port             = 443
-      origin_protocol_policy = "http-only"
-      origin_ssl_protocols   = ["TLSv1.2"]
+    domain_name              = aws_s3_bucket.root_redirect.bucket_regional_domain_name
+    origin_id                = "studup-root-redirect"
+    origin_access_control_id = aws_cloudfront_origin_access_control.website.id
+    s3_origin_config {
+      origin_access_identity = ""
     }
   }
 
@@ -226,6 +239,11 @@ resource "aws_cloudfront_distribution" "root_redirect" {
     cached_methods         = ["GET", "HEAD"]
     compress               = true
     cache_policy_id        = "4135ea2d-6df8-44a3-9df3-4b5a84be39ad"
+
+    function_association {
+      event_type   = "viewer-request"
+      function_arn = aws_cloudfront_function.root_redirect.arn
+    }
   }
 
   viewer_certificate {
