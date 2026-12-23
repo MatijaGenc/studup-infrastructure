@@ -102,6 +102,22 @@ resource "aws_s3_bucket_policy" "profile_images_cloudfront" {
         }
         Action   = "s3:GetObject"
         Resource = "${aws_s3_bucket.profile_images.arn}/*"
+      },
+      {
+        Sid       = "DenyInsecureTransport"
+        Effect    = "Deny"
+        Principal = "*"
+        Action    = "s3:*"
+        Resource = [
+          aws_s3_bucket.profile_images.arn,
+          "${aws_s3_bucket.profile_images.arn}/*",
+        ]
+        Condition = {
+          Bool = {
+            "aws:SecureTransport"       = "false"
+            "aws:PrincipalIsAWSService" = "false"
+          }
+        }
       }
     ]
   })
@@ -136,6 +152,34 @@ resource "aws_s3_bucket_public_access_block" "cv_files" {
   ignore_public_acls      = true
   block_public_policy     = true
   restrict_public_buckets = true
+}
+
+# Reject insecure non-service requests without granting any new CV access.
+# AWS service principals are excluded because service-to-service network context
+# can be redacted. This exception does not create an Allow.
+resource "aws_s3_bucket_policy" "cv_files_https" {
+  bucket = aws_s3_bucket.cv_files.id
+  policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [
+      {
+        Sid       = "DenyInsecureTransport"
+        Effect    = "Deny"
+        Principal = "*"
+        Action    = "s3:*"
+        Resource = [
+          aws_s3_bucket.cv_files.arn,
+          "${aws_s3_bucket.cv_files.arn}/*",
+        ]
+        Condition = {
+          Bool = {
+            "aws:SecureTransport"       = "false"
+            "aws:PrincipalIsAWSService" = "false"
+          }
+        }
+      }
+    ]
+  })
 }
 
 resource "aws_s3_bucket_lifecycle_configuration" "cv_files" {

@@ -2,6 +2,7 @@ const assert = require('node:assert/strict')
 const { readFileSync } = require('node:fs')
 const { join } = require('node:path')
 const test = require('node:test')
+const { requirePrivateCvPolicy } = require('./s3-policy-guards.cjs')
 
 const root = join(__dirname, '..')
 const s3 = readFileSync(join(root, 's3.tf'), 'utf8')
@@ -36,10 +37,10 @@ test('CV bucket blocks public access', () => {
         assert.match(block, new RegExp(`${setting}\\s*=\\s*true`), `${setting} must be true`)
 })
 
-test('no bucket policy grants CloudFront OAI access to CV objects', () => {
+test('CV bucket policies only deny insecure transport and never grant CloudFront access', () => {
     for (const block of allResourceBlocks(s3, 'aws_s3_bucket_policy')) {
         const targetsCv = block.includes('aws_s3_bucket.cv_files') || block.includes('stud-up-cv-files')
-        assert.equal(targetsCv, false, 'CV bucket must not have a bucket policy; Lambda uses its IAM role')
+        if (targetsCv) requirePrivateCvPolicy(block)
     }
 })
 
