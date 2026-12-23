@@ -237,3 +237,37 @@ for (const [policyName, bucket] of [
         assert.throws(() => requireWebsiteCompatibility({ ...sources, 's3.tf': prefix + changed }), /Resource/)
     })
 }
+
+for (const bucket of ['website', 'root_redirect']) {
+    const anchor = `domain_name              = aws_s3_bucket.${bucket}.bucket_regional_domain_name`
+    for (const [label, config] of [
+        ['empty S3 identity', 's3_origin_config { origin_access_identity = "" }'],
+        ['nonempty S3 identity', 's3_origin_config { origin_access_identity = "origin-access-identity/cloudfront/OTHER" }'],
+        [
+            'custom origin',
+            'custom_origin_config { http_port = 80 https_port = 443 origin_protocol_policy = "https-only" origin_ssl_protocols = ["TLSv1.2"] }',
+        ],
+        ['VPC origin', 'vpc_origin_config { vpc_origin_id = "vo_other" }'],
+    ]) {
+        test(`compatibility gate rejects ${label} on ${bucket} OAC origin`, () => {
+            assert.ok(sources['cloudfront.tf'].includes(anchor), 'mutation must modify source')
+            const changed = sources['cloudfront.tf'].replace(anchor, `${anchor}\n    ${config}`)
+            assert.throws(() => requireWebsiteCompatibility({ ...sources, 'cloudfront.tf': changed }), /OAC-only REST origin/)
+        })
+    }
+}
+
+for (const bucket of ['profile_images', 'cv_files']) {
+    const identity = `origin_access_identity = aws_cloudfront_origin_access_identity.${bucket}.cloudfront_access_identity_path`
+    for (const [label, replacement] of [
+        ['missing', ''],
+        ['empty', 'origin_access_identity = ""'],
+        ['changed', 'origin_access_identity = "origin-access-identity/cloudfront/OTHER"'],
+    ]) {
+        test(`compatibility gate rejects ${label} private ${bucket} OAI identity`, () => {
+            assert.ok(sources['cloudfront.tf'].includes(identity), 'mutation must modify source')
+            const changed = sources['cloudfront.tf'].replace(identity, replacement)
+            assert.throws(() => requireWebsiteCompatibility({ ...sources, 'cloudfront.tf': changed }), /website compatibility/)
+        })
+    }
+}
