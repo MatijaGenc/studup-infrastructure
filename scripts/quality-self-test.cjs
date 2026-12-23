@@ -39,12 +39,21 @@ for (const failingPackage of ['authorizer', 'rotation']) {
         }
     })
 }
-for (const failingGate of ['secret:scan', 'typecheck', 'lint', 'build', 'test', 'test:runtime']) {
+for (const failingGate of ['secret:scan', 'typecheck', 'lint', 'build', 'test', 'test:runtime', 'check:monitoring']) {
     test(`a failing ${failingGate} child stops later checks and preserves its failure`, () => {
         const dir = mkdtempSync(join(tmpdir(), 'studup-gates-'))
         try {
             const log = join(dir, 'executed.txt')
-            const names = ['secret:scan', 'typecheck', 'lint', 'build', 'test', 'test:runtime', 'must-not-run']
+            const names = [
+                'secret:scan',
+                'typecheck',
+                'lint',
+                'build',
+                'test',
+                'test:runtime',
+                'check:monitoring',
+                'must-not-run',
+            ]
             const commands = names.map((name) => [
                 process.execPath,
                 '-e',
@@ -101,7 +110,14 @@ for (const deletion of [false, true]) {
     })
 }
 
-for (const gate of ['secret:scan', 'check:docs', 'validate:terraform', 'licenses:python:check', 'test:runtime']) {
+for (const gate of [
+    'secret:scan',
+    'check:docs',
+    'validate:terraform',
+    'licenses:python:check',
+    'test:runtime',
+    'check:monitoring',
+]) {
     for (const omission of ['script', 'chain']) {
         test(`mandatory ${gate} cannot be disabled through the ${omission}`, () => {
             const dir = mkdtempSync(join(tmpdir(), 'studup-required-gate-'))
