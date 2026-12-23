@@ -4,7 +4,7 @@
     "private": true,
     "dependencies": {
         "jsonwebtoken": "^9.0.2",
-        "@aws-sdk/client-secrets-manager": "3.1189.0"
+        "@aws-sdk/client-secrets-manager": "3.1194.0"
     },
     "scripts": {
         "lint": "node --check index.mjs && node --check token-policy.mjs",
@@ -13,7 +13,7 @@
         "build": "npm run lint && node ../scripts/package-authorizer.cjs"
     },
     "devDependencies": {
-        "typescript": "7.0.2",
+        "typescript": "7.1.2",
         "@types/jsonwebtoken": "9.0.10"
     }
 }
