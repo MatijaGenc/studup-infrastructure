@@ -4,6 +4,19 @@ const test = require('node:test')
 const vm = require('node:vm')
 
 const code = readFileSync(require('node:path').join(__dirname, '../cloudfront-functions/spa-routing.js'), 'utf8')
+
+test('edge entrypoints avoid optional chaining outside CloudFront documented operators', () => {
+    const redirect = readFileSync(require('node:path').join(__dirname, '../cloudfront-functions/root-redirect.js'), 'utf8')
+    assert.doesNotMatch(code, /\?\./)
+    assert.doesNotMatch(redirect, /\?\./)
+})
+
+test('missing or null headers keep unknown requests on the origin path', () => {
+    for (const headers of [undefined, null]) {
+        const request = { method: 'GET', uri: '/unknown', headers }
+        assert.equal(context.handler({ request }), request)
+    }
+})
 const context = {}
 vm.createContext(context)
 vm.runInContext(code, context)
