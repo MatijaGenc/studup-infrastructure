@@ -34,7 +34,8 @@ function handler(event) {
     // Only browser HTML navigation to an unknown page gets the static 404.
     if (uri === '/' || /\.[^/]*$/.test(uri) || /^\/(images|cv|assets|resources)(\/|$)/i.test(uri)) return request
     if (request.method !== 'GET' && request.method !== 'HEAD') return request
-    const accept = request.headers?.accept
+    // biome-ignore lint/complexity/useOptionalChain: CloudFront documents a limited operator set without optional chaining.
+    const accept = request.headers && request.headers.accept
     let acceptsHtml = false
     if (accept && typeof accept.value === 'string') {
         const types = accept.value.split(',')
