@@ -7,7 +7,7 @@ from pathlib import Path
 
 import boto3
 import pg8000
-from pg8000.native import literal
+from pg8000.native import identifier, literal
 
 logger = logging.getLogger()
 logger.setLevel(logging.INFO)
@@ -64,9 +64,12 @@ def lambda_handler(event, context):
     if token not in version_ids:
         raise ValueError(f"Rotation token {token} not found in secret {arn}")
 
-    if metadata["VersionIdsToStages"].get(token, []) == ["AWSCURRENT"]:
+    stages = metadata["VersionIdsToStages"][token]
+    if "AWSCURRENT" in stages:
         logger.info("Secret %s is already set to AWSCURRENT", arn)
         return
+    if "AWSPENDING" not in stages:
+        raise ValueError(f"Rotation token {token} is not set to AWSPENDING for secret {arn}")
 
     if step == "createSecret":
         _create_secret(arn, token)
@@ -105,14 +108,29 @@ def _create_secret(arn, token):
 
 
 def _set_secret(arn, token):
-    current = _get_current_password(arn)
     pending = secrets_client.get_secret_value(SecretId=arn, VersionId=token, VersionStage="AWSPENDING")["SecretString"]
 
+    # A previous invocation may have committed the new password before retrying.
+    try:
+        conn = get_connection(pending)
+    except pg8000.DatabaseError as error:
+        # Only a PostgreSQL invalid-password response permits the old-password fallback.
+        # TLS, network, authorization and unrecognized failures must propagate.
+        if not error.args or not isinstance(error.args[0], dict) or error.args[0].get("C") != "28P01":
+            raise
+    else:
+        conn.close()
+        logger.info("setSecret: AWSPENDING password is already set for user %s", DB_USER)
+        return
+
+    current = _get_current_password(arn)
     conn = get_connection(current)
-    with conn.cursor() as cur:
-        cur.execute("ALTER USER " + DB_USER + " WITH PASSWORD " + literal(pending))
-    conn.commit()
-    conn.close()
+    try:
+        with conn.cursor() as cur:
+            cur.execute("ALTER USER " + identifier(DB_USER) + " WITH PASSWORD " + literal(pending))
+        conn.commit()
+    finally:
+        conn.close()
     logger.info("setSecret: password updated for user %s", DB_USER)
 
 
@@ -129,8 +147,9 @@ def _finish_secret(arn, token):
     current_version = None
     for version, stages in metadata["VersionIdsToStages"].items():
         if "AWSCURRENT" in stages:
-            if version != token:
-                current_version = version
+            if version == token:
+                return
+            current_version = version
             break
 
     secrets_client.update_secret_version_stage(

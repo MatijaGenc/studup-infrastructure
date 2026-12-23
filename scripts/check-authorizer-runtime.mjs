@@ -34,6 +34,15 @@ function effect(result) {
 }
 
 async function main() {
+    const terraform = readFileSync(join(root, 'authorizer.tf'), 'utf8')
+    const configuredRuntime = terraform.match(/runtime\s*=\s*"nodejs(\d+)\.x"/)?.[1]
+    assert.ok(configuredRuntime, 'Terraform must configure a managed Node.js authorizer runtime')
+    assert.equal(
+        process.versions.node.split('.')[0],
+        configuredRuntime,
+        `Authorizer runtime probe must use Node.js ${configuredRuntime} to match Terraform`,
+    )
+
     const stage = mkdtempSync(join(tmpdir(), 'studup-authorizer-runtime-'))
     const stubState = { fail: false }
     const stub = createServer((request, response) => {
@@ -84,7 +93,6 @@ async function main() {
 
         // Lambda treats the first dot as the module/export separator; `.mjs`
         // belongs to the archive filename, not the configured handler name.
-        const terraform = readFileSync(join(root, 'authorizer.tf'), 'utf8')
         const configuredHandler = terraform.match(/handler\s*=\s*"([^"]+)"/)?.[1]
         assert.ok(configuredHandler, 'Terraform must configure an authorizer handler')
         const [moduleName, ...exportPath] = configuredHandler.split('.')
