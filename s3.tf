@@ -257,3 +257,40 @@ resource "aws_s3_bucket_policy" "root_redirect_public_read" {
     ]
   })
 }
+
+# Adopt the existing public policy and preserve its exact grant for rollback and
+# direct website consumers. Private hardening is a separate reviewed stage.
+import {
+  to = aws_s3_bucket_policy.website_cloudfront
+  id = "studup-website"
+}
+
+resource "aws_s3_bucket_policy" "website_cloudfront" {
+  bucket = aws_s3_bucket.website.id
+  policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [
+      {
+        Sid       = "Statement1"
+        Effect    = "Allow"
+        Principal = "*"
+        Action    = "s3:GetObject"
+        Resource  = "arn:aws:s3:::studup-website/*"
+      },
+      {
+        Sid    = "AllowCloudFrontOAC"
+        Effect = "Allow"
+        Principal = {
+          Service = "cloudfront.amazonaws.com"
+        }
+        Action   = "s3:GetObject"
+        Resource = "${aws_s3_bucket.website.arn}/*"
+        Condition = {
+          StringEquals = {
+            "AWS:SourceArn" = aws_cloudfront_distribution.studup.arn
+          }
+        }
+      },
+    ]
+  })
+}
