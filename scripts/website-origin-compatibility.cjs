@@ -223,9 +223,12 @@ function requireWebsiteCompatibility(sources) {
             }
         }
         attr(selected[0], 'domain_name', endpoint(name))
-        assert.ok(!selected[0].blocks.has('custom_origin_config'), 'website compatibility: REST origin required')
+        // Provider 6.75.0 omits empty S3 identity blocks on read and supplies
+        // the required empty API identity when expanding an OAC-only origin.
+        for (const config of ['s3_origin_config', 'custom_origin_config', 'vpc_origin_config']) {
+            assert.ok(!selected[0].blocks.has(config), 'website compatibility: OAC-only REST origin required')
+        }
         attr(selected[0], 'origin_access_control_id', 'aws_cloudfront_origin_access_control.website.id')
-        attr(one(selected[0], 's3_origin_config'), 'origin_access_identity', '""')
         const behavior = one(distribution, 'default_cache_behavior')
         attr(behavior, 'target_origin_id', originId)
         attr(behavior, 'viewer_protocol_policy', '"redirect-to-https"')
