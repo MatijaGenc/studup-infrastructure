@@ -1,0 +1,214 @@
+const assert = require('node:assert/strict')
+const { readFileSync, readdirSync } = require('node:fs')
+const { join } = require('node:path')
+const test = require('node:test')
+const { requireWebsiteCompatibility } = require('./website-origin-compatibility.cjs')
+
+const root = join(__dirname, '..')
+const sources = Object.fromEntries(
+    readdirSync(root)
+        .filter((name) => name.endsWith('.tf') || name.endsWith('.tf.json'))
+        .map((name) => [name, readFileSync(join(root, name), 'utf8')]),
+)
+
+test('current HTTP website origins retain their serving and access dependencies', () => {
+    requireWebsiteCompatibility(sources)
+})
+
+test('comments and harmless whitespace do not change the compatibility contract', () => {
+    requireWebsiteCompatibility(
+        Object.fromEntries(
+            Object.entries(sources).map(([name, text]) => [
+                name,
+                `# review comment\n${text.replaceAll(' = ', '  =  ')}\n/* harmless comment */\n`,
+            ]),
+        ),
+    )
+})
+
+const mutations = [
+    [
+        'HTTPS-only website endpoint',
+        'cloudfront.tf',
+        'origin_protocol_policy = "http-only"',
+        'origin_protocol_policy = "https-only"',
+    ],
+    [
+        'REST endpoint without migration coverage',
+        'cloudfront.tf',
+        'domain_name = aws_s3_bucket_website_configuration.website.website_endpoint',
+        'domain_name = aws_s3_bucket.website.bucket_regional_domain_name',
+    ],
+    ['missing root index', 's3.tf', 'suffix = "index.html"', '# suffix = "index.html"'],
+    ['changed website error handling', 's3.tf', 'key = "index.html"', 'key = "error.html"'],
+    [
+        'commented SPA association',
+        'cloudfront.tf',
+        'function_arn = aws_cloudfront_function.spa_routing.arn',
+        '// function_arn = aws_cloudfront_function.spa_routing.arn',
+    ],
+    ['changed canonical destination', 's3.tf', 'host_name = "www.studup.net"', 'host_name = "other.example"'],
+    ['unsafe public blocking', 's3.tf', 'block_public_policy     = false', 'block_public_policy     = true'],
+    ['missing image behavior', 'cloudfront.tf', 'path_pattern           = "images/*"', 'path_pattern           = "other/*"'],
+    [
+        'CV origin redirected to website',
+        'cloudfront.tf',
+        'target_origin_id       = "stud-up-cv-files"',
+        'target_origin_id       = aws_s3_bucket_website_configuration.website.website_endpoint',
+    ],
+    [
+        'new global error fallback',
+        'cloudfront.tf',
+        'aliases = ["www.studup.net"]',
+        'aliases = ["www.studup.net"]\n custom_error_response { error_code = 403 response_code = 200 response_page_path = "/index.html" }',
+    ],
+    // biome-ignore lint/suspicious/noTemplateCurlyInString: Terraform expression is literal.
+    ['wildcard REST policy resource', 's3.tf', '"${aws_s3_bucket.profile_images.arn}/*"', '"*"'],
+    ['changed root redirect transport', 's3.tf', 'protocol  = "https"', 'protocol  = "http"'],
+]
+for (const [label, file, before, after] of mutations) {
+    test(`compatibility gate rejects ${label}`, () => {
+        assert.ok(sources[file].includes(before), 'mutation must modify source')
+        assert.throws(
+            () => requireWebsiteCompatibility({ ...sources, [file]: sources[file].replace(before, after) }),
+            /website compatibility/,
+        )
+    })
+}
+
+test('new policy in another Terraform file cannot bypass the website exclusion', () => {
+    assert.throws(
+        () =>
+            requireWebsiteCompatibility({
+                ...sources,
+                'extra.tf': 'resource "aws_s3_bucket_policy" "blanket" { bucket = "studup-website" policy = file("deny.json") }',
+            }),
+        /policy inventory changed/,
+    )
+})
+
+test('moved and duplicate protected resources require review', () => {
+    const moved = { ...sources, 'moved.tf': sources['s3.tf'] }
+    delete moved['s3.tf']
+    assert.throws(() => requireWebsiteCompatibility(moved), /moved/)
+    assert.throws(() => requireWebsiteCompatibility({ ...sources, 'duplicate.tf': sources['s3.tf'] }), /duplicate/)
+})
+
+test('unrelated cache tuning and attribute order do not require migration', () => {
+    const original = sources['cloudfront.tf']
+    const tuned = original.replace('default_ttl = 86400', 'default_ttl = 43200')
+    assert.notEqual(tuned, original, 'cache tuning control must modify source')
+    const reordered = tuned.replace(
+        '    domain_name = aws_s3_bucket_website_configuration.website.website_endpoint\n    origin_id   = aws_s3_bucket_website_configuration.website.website_endpoint',
+        '    origin_id = aws_s3_bucket_website_configuration.website.website_endpoint\n    domain_name = aws_s3_bucket_website_configuration.website.website_endpoint',
+    )
+    assert.notEqual(reordered, tuned, 'attribute ordering control must modify source')
+    requireWebsiteCompatibility({ ...sources, 'cloudfront.tf': reordered })
+})
+
+test('dynamic protected source shapes require explicit review', () => {
+    assert.throws(
+        () =>
+            requireWebsiteCompatibility({
+                ...sources,
+                'cloudfront.tf': sources['cloudfront.tf'].replace(
+                    'aliases = ["www.studup.net"]',
+                    'aliases = ["www.studup.net"]\n dynamic "custom_error_response" { for_each = [] content {} }',
+                ),
+            }),
+        /website compatibility/,
+    )
+})
+
+test('new module, Terraform JSON and conditional protected resources require review', () => {
+    assert.throws(
+        () => requireWebsiteCompatibility({ ...sources, 'extra.tf': 'module "policies" { source = "./policy" }' }),
+        /website compatibility/,
+    )
+    assert.throws(() => requireWebsiteCompatibility({ ...sources, 'extra.tf.json': '{}' }), /website compatibility/)
+    assert.throws(
+        () =>
+            requireWebsiteCompatibility({
+                ...sources,
+                's3.tf': sources['s3.tf'].replace(
+                    'resource "aws_s3_bucket_website_configuration" "website" {',
+                    'resource "aws_s3_bucket_website_configuration" "website" { count = 0',
+                ),
+            }),
+        /website compatibility/,
+    )
+})
+
+const reviewRegressions = [
+    [
+        'shadowing behavior',
+        'cloudfront.tf',
+        '  ordered_cache_behavior {',
+        '  ordered_cache_behavior { path_pattern = "*" target_origin_id = "stud-up-cv-files" }\n  ordered_cache_behavior {',
+    ],
+    [
+        'ordered behavior precedence',
+        'cloudfront.tf',
+        'path_pattern               = "index.html"',
+        'path_pattern               = "cv/*"',
+    ],
+    [
+        'root ordered behavior',
+        'cloudfront.tf',
+        '  aliases = ["studup.net"]',
+        '  aliases = ["studup.net"]\n ordered_cache_behavior { path_pattern = "*" target_origin_id = "studup-root-redirect" }',
+    ],
+    ['disabled distribution', 'cloudfront.tf', 'enabled         = true', 'enabled         = false'],
+    ['website physical bucket rename', 's3.tf', 'bucket = "studup-website"', 'bucket = "replacement"'],
+    ['root physical bucket rename', 's3.tf', 'bucket = "studup-root-redirect"', 'bucket = "replacement"'],
+    [
+        'protected lifecycle ignore',
+        's3.tf',
+        'resource "aws_s3_bucket_website_configuration" "website" {',
+        'resource "aws_s3_bucket_website_configuration" "website" { lifecycle { ignore_changes = all }',
+    ],
+    [
+        'expanded distribution ignore',
+        'cloudfront.tf',
+        '      default_cache_behavior[0].default_ttl,',
+        '      origin, default_cache_behavior[0].default_ttl,',
+    ],
+    ['external Statement concatenation', 's3.tf', 'Statement = [', 'Statement = concat(local.additional_statements, ['],
+]
+for (const [label, file, before, after] of reviewRegressions) {
+    test(`compatibility gate rejects ${label}`, () => {
+        assert.ok(sources[file].includes(before), 'regression mutation must modify source')
+        let changed = sources[file].replace(before, after)
+        if (label === 'external Statement concatenation') changed = changed.replace('    ]\n  })', '    ])\n  })')
+        assert.throws(() => requireWebsiteCompatibility({ ...sources, [file]: changed }), /website compatibility/)
+    })
+}
+
+test('CV policy cannot append external statements through concat', () => {
+    const marker = 'resource "aws_s3_bucket_policy" "cv_files_https"'
+    const start = sources['s3.tf'].indexOf(marker)
+    assert.ok(start >= 0)
+    const prefix = sources['s3.tf'].slice(0, start)
+    const original = sources['s3.tf'].slice(start)
+    const changed = original
+        .replace('Statement = [', 'Statement = concat(local.additional_statements, [')
+        .replace('    ]\n  })', '    ])\n  })')
+    assert.notEqual(changed, original, 'CV concat mutation must modify source')
+    assert.throws(() => requireWebsiteCompatibility({ ...sources, 's3.tf': prefix + changed }), /literal Statement list/)
+})
+
+for (const [policyName, bucket] of [
+    ['cv_files_https', 'cv_files'],
+    ['profile_images_cloudfront', 'profile_images'],
+]) {
+    test(`${bucket} deny cannot index the Resource array and drop object coverage`, () => {
+        const start = sources['s3.tf'].indexOf(`resource "aws_s3_bucket_policy" "${policyName}"`)
+        assert.ok(start >= 0)
+        const prefix = sources['s3.tf'].slice(0, start)
+        const original = sources['s3.tf'].slice(start)
+        const resource = `          "\${aws_s3_bucket.${bucket}.arn}/*",\n        ]`
+        assert.ok(original.includes(resource), 'indexing regression must modify the deny resource array')
+        const changed = original.replace(resource, `${resource}[0]`)
+        assert.throws(() => requireWebsiteCompatibility({ ...sources, 's3.tf': prefix + changed }), /Resource/)
+    })
+}

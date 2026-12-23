@@ -203,3 +203,12 @@ associations, NAT, EIP and subnets, restoring the S3 route-table list last as
 appropriate. Do not blindly apply the disabled configuration as an emergency
 rollback: resource destruction must follow the function transition and ENI checks.
 The original subnet configuration restores the prior public-email outage.
+
+The mandatory website-origin compatibility gate preserves the reviewed HTTP S3 website
+endpoint dependencies: index/error serving, SPA and separate image/CV behaviors,
+canonical redirect, and current access-policy shapes. It scans root Terraform files and
+rejects unfamiliar or moved protected resources and policy inventories. This
+deliberately narrow source contract is not a general Terraform validator or evidence of
+live configuration. Replace it with reviewed REST/OAC, root-redirect, access rollout and
+rollback coverage before migrating these origins or adding website transport denies; the
+current website policy itself remains unmanaged by this source.
