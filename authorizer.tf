@@ -53,6 +53,29 @@ resource "aws_iam_role_policy" "api_authorizer_invoke" {
   })
 }
 
+resource "aws_cloudwatch_log_group" "api_authorizer" {
+  name              = "/aws/lambda/studup-api-authorizer"
+  retention_in_days = 30
+}
+
+resource "aws_iam_role_policy" "api_authorizer_logs" {
+  name = "studup-api-authorizer-logs"
+  role = aws_iam_role.api_authorizer.id
+  policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [
+      {
+        Effect = "Allow"
+        Action = [
+          "logs:CreateLogStream",
+          "logs:PutLogEvents",
+        ]
+        Resource = "${aws_cloudwatch_log_group.api_authorizer.arn}:*"
+      }
+    ]
+  })
+}
+
 resource "aws_lambda_function" "api_authorizer" {
   function_name    = "studup-api-authorizer"
   role             = aws_iam_role.api_authorizer.arn
@@ -62,6 +85,13 @@ resource "aws_lambda_function" "api_authorizer" {
   timeout          = 10
   filename         = "authorizer.zip"
   source_code_hash = filebase64sha256("authorizer.zip")
+
+  logging_config {
+    log_group  = aws_cloudwatch_log_group.api_authorizer.name
+    log_format = "Text"
+  }
+
+  depends_on = [aws_cloudwatch_log_group.api_authorizer, aws_iam_role_policy.api_authorizer_logs]
 }
 
 resource "aws_lambda_permission" "api_authorizer_data_api" {
