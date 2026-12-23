@@ -10,6 +10,7 @@ const required = [
     'licenses:check',
     'licenses:python:check',
     'check:docs',
+    'check:monitoring',
     'build',
     'validate:terraform',
     'test:quality',

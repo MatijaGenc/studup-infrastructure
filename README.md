@@ -77,6 +77,14 @@ npm run check
 quality environment and available toolchains. Validation is the intended local
 use of this repository.
 
+The mandatory offline `check:monitoring` gate protects the existing outbox
+delivery failure log-filter, metric, alarm and notification-topic connections.
+It reads local source only and leaves alarm thresholds and timing choices editable.
+The checker supports the reviewed literal shapes in `monitoring.tf`; changes
+to protected expressions or resource structure require a matching guard review.
+This source check does not prove deployment, emitted events, subscription
+confirmation or notification delivery; those require separate operational checks.
+
 Do not run `scripts/load-secrets.sh`, `terraform plan`, `terraform apply`, or
 `test:live-cors` as part of local validation. The first reads AWS Secrets
 Manager; plan and apply require live AWS access; the CORS smoke targets
