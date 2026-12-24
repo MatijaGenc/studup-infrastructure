@@ -114,6 +114,16 @@ npm run licenses:python:check
 `npm run build` packages Lambda artifacts and configures the quality virtual
 environment on PATH for its Python packaging step. Generated archives are build outputs; review packaging scripts before changing artifact names or contents.
 
+Rotation packaging opts into normalization of the installed jmespath `bin/jp.py`
+Python shebang to `#!/usr/bin/env python3`. It verifies the original script's
+RECORD hash and size, preserves its body, and updates only that row in the
+archived RECORD. The inherited pip `../../bin/jp.py` key is an opaque mapping
+to the package's `bin/jp.py`, never a filesystem traversal. Input files and all
+other member bytes remain unchanged; unsupported launchers or ambiguous owners
+fail the build. Generic packaging, including the migration placeholder, does
+not opt into this normalization. This changes future build bytes, not a
+deployed rotation function.
+
 ## Tests and full checks
 
 ```bash
