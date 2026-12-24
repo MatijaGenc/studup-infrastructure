@@ -94,7 +94,16 @@ production endpoints.
 
 Terraform variables are defined in the root configuration and are not supplied
 by a tracked `*.tfvars` file. Keep environment-specific values untracked and out
-of commits. The S3 backend configuration is in `providers.tf`; use
+of commits. Four rollout switches have no default, so a plan cannot silently roll
+production back: `admin_reason_enforcement`, `admin_confirmation_enforcement`,
+`job_indefinite_writes_enabled` and `lambda_internet_egress_enabled`. The two
+`vapid_*_key` values are also required, because an empty value would erase the
+stored push notification keys. Read the switches'
+current values from the live functions and network before planning. Also check
+`public_homepage_html_mode` and `email_from_address`, which still have defaults
+and may be overridden by an old local file. The database, NAT gateway and its
+address use `prevent_destroy`; removing one needs a reviewed code change first.
+The S3 backend configuration is in `providers.tf`; use
 `-backend=false` only for validation, not for remote state operations.
 
 The authorizer has its own `package-lock.json` and is installed separately with
@@ -263,7 +272,7 @@ notes out of commits.
 
 ### Application internet egress
 
-`lambda_internet_egress_enabled` defaults to `false`. Production may opt in through
+`lambda_internet_egress_enabled` has no default. Production sets it to `true` through
 its local, untracked plan variables only, preserving the existing strict admin
 settings and indefinite-job setting. The enabled configuration creates three
 private application subnets and one public managed NAT gateway in eu-south-1a.
@@ -295,7 +304,8 @@ a controlled verification email and worker behavior after rollout.
 For rollback, first restore only the two application functions to their original
 subnet IDs and verify their updates and database health. Keep the NAT resources
 until dependent Lambda ENIs have released. Then remove the dedicated routes,
-associations, NAT, EIP and subnets, restoring the S3 route-table list last as
+associations, NAT, EIP and subnets (the NAT and EIP need their `prevent_destroy`
+removed in a reviewed change), restoring the S3 route-table list last as
 appropriate. Do not blindly apply the disabled configuration as an emergency
 rollback: resource destruction must follow the function transition and ENI checks.
 The original subnet configuration restores the prior public-email outage.

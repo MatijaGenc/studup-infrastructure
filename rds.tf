@@ -30,6 +30,7 @@ resource "aws_db_instance" "dev" {
   max_allocated_storage      = 1000
 
   lifecycle {
+    prevent_destroy = true
     ignore_changes = [
       # RDS log exports and IAM database authentication were enabled in the
       # console and remain console-owned. Owner: platform owner.
