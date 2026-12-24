@@ -277,10 +277,20 @@ its local, untracked plan variables only, preserving the existing strict admin
 settings and indefinite-job setting. The enabled configuration creates three
 private application subnets and one public managed NAT gateway in eu-south-1a.
 DataHandler, the outbox worker, password rotation and the migration function use
-them; RDS, existing subnet selection and database access remain intact. The
-console-created Secrets Manager interface endpoint is not managed here. Remove it
-only after a rotation and a migration both succeed from the private subnets.
-The S3 gateway endpoint also covers the new route tables.
+them; RDS, existing subnet selection and database access remain intact. Secrets
+Manager is reached through the NAT gateway; the former interface endpoint was
+removed after a rotation and a migration succeeded without it. The S3 gateway
+endpoint also covers the new route tables.
+
+### Database availability and account activity
+
+RDS runs in one zone to save cost while traffic is low. A zone failure means
+downtime until it is restored from the 30-day backups. Set `multi_az = true` in
+`rds.tf` to bring back the standby; RDS applies it in the maintenance window.
+
+`cloudtrail.tf` records management events in every region for one year in a private
+bucket, encrypted with its own KMS key. Never delete that key while records are
+needed. A second trail or data events would be billed per event.
 
 Budget for the regional NAT hourly charge, data processing, public IPv4 hourly
 charge, internet transfer and possible cross-AZ transfer. A single NAT bounds

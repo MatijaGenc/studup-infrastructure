@@ -18,8 +18,10 @@ resource "aws_db_instance" "dev" {
   db_subnet_group_name   = aws_db_subnet_group.default.name
   vpc_security_group_ids = [aws_security_group.lambda_rds.id]
 
-  publicly_accessible       = false
-  multi_az                  = true
+  publicly_accessible = false
+  # One zone to save cost while traffic is low (owner decision, December 2026).
+  # A zone failure means downtime until the database is restored from backup.
+  multi_az                  = false
   skip_final_snapshot       = false
   final_snapshot_identifier = "studup-dev-final"
 
