@@ -21,6 +21,11 @@ variable "vapid_public_key" {
   type        = string
   sensitive   = true
   nullable    = false
+
+  validation {
+    condition     = length(var.vapid_public_key) > 0
+    error_message = "vapid_public_key must not be empty; an empty value would erase the stored key."
+  }
 }
 
 variable "vapid_private_key" {
@@ -28,6 +33,11 @@ variable "vapid_private_key" {
   type        = string
   sensitive   = true
   nullable    = false
+
+  validation {
+    condition     = length(var.vapid_private_key) > 0
+    error_message = "vapid_private_key must not be empty; an empty value would erase the stored key."
+  }
 }
 
 variable "email_from_address" {

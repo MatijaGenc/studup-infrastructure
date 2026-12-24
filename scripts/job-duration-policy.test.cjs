@@ -52,3 +52,8 @@ for (const [file, type, name] of [
     test(`${type}.${name} is protected from removal`, () => {
         assert.match(block(read(file), `resource "${type}" "${name}"`), /^\s*prevent_destroy\s*=\s*true$/m)
     })
+
+for (const name of ['vapid_public_key', 'vapid_private_key'])
+    test(`${name} rejects an empty value`, () => {
+        assert.ok(block(read('variables.tf'), `variable "${name}"`).includes(`length(var.${name}) > 0`))
+    })
