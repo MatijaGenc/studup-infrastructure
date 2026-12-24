@@ -204,13 +204,14 @@ function requireWebsiteCompatibility(sources) {
             `website compatibility: ${type} inventory changed`,
         )
     inventory('aws_s3_bucket_policy', [
+        'account_activity',
         'cv_files_https',
         'profile_images_cloudfront',
         'root_redirect_public_read',
         'website_cloudfront',
     ])
     inventory('aws_s3_bucket_website_configuration', ['website', 'root_redirect'])
-    inventory('aws_s3_bucket_public_access_block', ['website', 'root_redirect', 'profile_images', 'cv_files'])
+    inventory('aws_s3_bucket_public_access_block', ['website', 'root_redirect', 'profile_images', 'cv_files', 'account_activity'])
     inventory('aws_cloudfront_distribution', ['studup', 'root_redirect'])
     inventory('aws_cloudfront_origin_access_control', ['website'])
     inventory('aws_cloudfront_function', ['spa_routing', 'root_redirect', 'public_homepage'])
