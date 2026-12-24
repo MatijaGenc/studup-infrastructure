@@ -68,7 +68,7 @@ function body(items) {
 
 function homepageBehavior(pattern) {
     return tokens(`dynamic "ordered_cache_behavior" {
-      for_each = var.public_homepage_html_mode == "enabled" ? [1] : []
+      for_each = ${pattern === '/' ? 'var.public_homepage_html_mode == "enabled"' : 'contains(["guarded", "enabled"], var.public_homepage_html_mode)'} ? [1] : []
       content {
         path_pattern = "${pattern}"
         target_origin_id = aws_s3_bucket.website.bucket_regional_domain_name
@@ -262,7 +262,11 @@ function requireWebsiteCompatibility(sources) {
     assert.deepEqual([...mode.blocks.keys()], ['validation'])
     attr(mode, 'type', 'string')
     attr(mode, 'default', '"disabled"')
-    attr(one(mode, 'validation'), 'condition', 'contains(["disabled", "prepare", "enabled"], var.public_homepage_html_mode)')
+    attr(
+        one(mode, 'validation'),
+        'condition',
+        'contains(["disabled", "prepare", "guarded", "enabled"], var.public_homepage_html_mode)',
+    )
     const document = variables.get('public_homepage_html_document')
     assert.deepEqual([...document.attrs.keys()].sort(), ['default', 'description', 'type'])
     assert.deepEqual([...document.blocks.keys()], ['validation'])

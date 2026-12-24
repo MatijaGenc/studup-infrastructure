@@ -100,7 +100,7 @@ resource "aws_cloudfront_distribution" "studup" {
   # A rewritten URI does not reselect behavior. Root's internal document fetch
   # retains the root behavior; direct reserved paths hit this separate guard.
   dynamic "ordered_cache_behavior" {
-    for_each = var.public_homepage_html_mode == "enabled" ? [1] : []
+    for_each = contains(["guarded", "enabled"], var.public_homepage_html_mode) ? [1] : []
     content {
       path_pattern               = "/public-homepage-*"
       target_origin_id           = aws_s3_bucket.website.bucket_regional_domain_name
