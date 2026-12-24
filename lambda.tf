@@ -111,12 +111,23 @@ resource "aws_iam_role_policy_attachment" "s3_cv_files" {
   policy_arn = aws_iam_policy.s3_cv_files.arn
 }
 
+# Lambda created this group itself, so it had no retention period.
+import {
+  to = aws_cloudwatch_log_group.data_handler
+  id = "/aws/lambda/DataHandler"
+}
+
+resource "aws_cloudwatch_log_group" "data_handler" {
+  name              = "/aws/lambda/DataHandler"
+  retention_in_days = 30
+}
+
 resource "aws_lambda_function" "data_handler" {
   function_name = "DataHandler"
   role          = aws_iam_role.lambda.arn
   handler       = "index.handler"
   runtime       = "nodejs26.x"
-  memory_size   = var.lambda_memory_size
+  memory_size   = var.data_handler_memory_size
   timeout       = var.lambda_timeout
   s3_bucket     = "studup-terraform-state"
   s3_key        = var.lambda_s3_key
@@ -253,4 +264,54 @@ resource "aws_lambda_permission" "outbox_events" {
   function_name = aws_lambda_function.outbox_worker.function_name
   principal     = "events.amazonaws.com"
   source_arn    = aws_cloudwatch_event_rule.outbox_schedule.arn
+}
+
+# Both tasks reuse the outbox worker, so its deployment, rollback, permissions
+# and secrets apply unchanged. The worker must support them before this is applied.
+resource "aws_cloudwatch_event_rule" "account_deletions" {
+  name                = "studup-account-deletions-schedule"
+  description         = "Processes account deletion requests whose waiting period has ended"
+  schedule_expression = "rate(1 hour)"
+}
+
+resource "aws_cloudwatch_event_target" "account_deletions" {
+  rule      = aws_cloudwatch_event_rule.account_deletions.name
+  target_id = "studup-account-deletions"
+  arn       = aws_lambda_function.outbox_worker.arn
+  input     = jsonencode({ task = "account-deletions" })
+}
+
+resource "aws_lambda_permission" "account_deletions_events" {
+  statement_id  = "AllowAccountDeletionsFromEventBridge"
+  action        = "lambda:InvokeFunction"
+  function_name = aws_lambda_function.outbox_worker.function_name
+  principal     = "events.amazonaws.com"
+  source_arn    = aws_cloudwatch_event_rule.account_deletions.arn
+}
+
+resource "aws_cloudwatch_event_rule" "availability_check" {
+  name                = "studup-availability-check-schedule"
+  description         = "Checks that the public API, its database and the website respond"
+  schedule_expression = "rate(5 minutes)"
+}
+
+resource "aws_cloudwatch_event_target" "availability_check" {
+  rule      = aws_cloudwatch_event_rule.availability_check.name
+  target_id = "studup-availability-check"
+  arn       = aws_lambda_function.outbox_worker.arn
+  input = jsonencode({
+    task = "availability-check"
+    targets = [
+      "https://openapi.studup.net/health",
+      "https://www.studup.net/",
+    ]
+  })
+}
+
+resource "aws_lambda_permission" "availability_check_events" {
+  statement_id  = "AllowAvailabilityCheckFromEventBridge"
+  action        = "lambda:InvokeFunction"
+  function_name = aws_lambda_function.outbox_worker.function_name
+  principal     = "events.amazonaws.com"
+  source_arn    = aws_cloudwatch_event_rule.availability_check.arn
 }
