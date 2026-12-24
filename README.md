@@ -362,3 +362,15 @@ referenced assets for rollback. Replacing the alias is atomic only for that obje
 restoring its prior bytes rolls back root selection, not the entire neutral index
 or service-worker release. Full application rollback needs its own compatibility
 and publication review. Existing phased preparation/guard/enable gates still apply.
+
+### Publisher preflight read permissions
+
+Only `guarded` and `enabled` modes add `cloudfront:GetDistribution` for
+`arn:aws:cloudfront::672791741750:distribution/E3QIPLNGFSS6DH` and
+`cloudfront:GetFunction` for
+`arn:aws:cloudfront::672791741750:function/studup-public-homepage` to the existing
+main-only frontend deployment role. `disabled` and `prepare` add neither statement.
+These reads support a future publisher's exact deployed configuration and LIVE
+function checks; they add no CloudFront mutation or publication capability.
+This source change does not enable that publisher, apply IAM changes, or prove
+that the guard is deployed. Those remain separately reviewed rollout steps.

@@ -387,3 +387,80 @@ for (const [label, file, before, after] of [
         assert.throws(() => requireWebsiteCompatibility({ ...sources, [file]: sources[file].replace(before, after) }))
     })
 }
+
+// A deliberately bounded source contract, not an IAM evaluator or deployed-policy proof.
+const compactIam = (source) => source.replace(/#.*$/gm, '').replace(/\s+/g, '')
+const readIam = readFileSync(join(root, 'github-oidc.tf'), 'utf8')
+function homepageReadStatements(source, mode) {
+    assert.ok(['disabled', 'prepare', 'guarded', 'enabled'].includes(mode))
+    const blocks = [...source.matchAll(/ {2}dynamic "statement" \{\n[\s\S]*?\n {2}\}\n/g)].map((match) => match[0])
+    assert.equal(blocks.length, 2, 'Exactly two conditional homepage read statements are reviewed')
+    const deployPolicy = source.match(/^data "aws_iam_policy_document" "github_frontend_deploy" \{\n[\s\S]*?^\}/m)?.[0]
+    assert.ok(deployPolicy, 'Frontend deployment policy must exist')
+    assert.ok(
+        blocks.every((block) => deployPolicy.includes(block)),
+        'Both reads belong only to the frontend deployment policy',
+    )
+    const reads = [
+        ['cloudfront:GetDistribution', 'arn:aws:cloudfront::672791741750:distribution/E3QIPLNGFSS6DH'],
+        ['cloudfront:GetFunction', 'arn:aws:cloudfront::672791741750:function/studup-public-homepage'],
+    ]
+    for (const [index, [action, resource]] of reads.entries()) {
+        assert.equal(
+            compactIam(blocks[index]),
+            compactIam(`dynamic "statement" {
+                for_each = contains(["guarded", "enabled"], var.public_homepage_html_mode) ? [1] : []
+                content {
+                    effect = "Allow"
+                    actions = ["${action}"]
+                    resources = ["${resource}"]
+                }
+            }`),
+            'Homepage reads must preserve exact modes, singleton action and fixed resource',
+        )
+    }
+    let unchanged = source
+    for (const block of blocks) unchanged = unchanged.replace(block, '')
+    assert.equal(
+        createHash('sha256').update(compactIam(unchanged)).digest('hex'),
+        '9e383c55cadd9831dd5887d55d3292a314bdccb225dbf0da7f71dae8a9204486',
+        'Existing role trust, bucket permissions and invalidation statement must stay unchanged',
+    )
+    return ['guarded', 'enabled'].includes(mode) ? reads.map(([action, resource]) => ({ action, resource })) : []
+}
+for (const mode of ['disabled', 'prepare', 'guarded', 'enabled']) {
+    test(`homepage publisher CloudFront reads are scoped and mode-gated: ${mode}`, () => {
+        const projected = homepageReadStatements(readIam, mode)
+        assert.equal(projected.length, ['guarded', 'enabled'].includes(mode) ? 2 : 0)
+        assert.deepEqual(
+            projected.map((entry) => entry.action),
+            projected.length ? ['cloudfront:GetDistribution', 'cloudfront:GetFunction'] : [],
+        )
+    })
+}
+for (const [name, before, after] of [
+    ['prepare grant', '["guarded", "enabled"]', '["prepare", "guarded", "enabled"]'],
+    ['disabled grant', '["guarded", "enabled"]', '["disabled", "guarded", "enabled"]'],
+    ['unconditional grant', 'contains(["guarded", "enabled"], var.public_homepage_html_mode) ? [1] : []', '[1]'],
+    ['inverted grant', '? [1] : []', '? [] : [1]'],
+    ['distribution wildcard', 'distribution/E3QIPLNGFSS6DH"]\n    }', 'distribution/*"]\n    }'],
+    ['foreign account', 'arn:aws:cloudfront::672791741750:distribution/', 'arn:aws:cloudfront::123456789012:distribution/'],
+    ['foreign distribution', 'distribution/E3QIPLNGFSS6DH"]\n    }', 'distribution/EFOREIGN"]\n    }'],
+    ['function wildcard', 'function/studup-public-homepage', 'function/*'],
+    ['foreign function', 'function/studup-public-homepage', 'function/studup-spa-routing'],
+    ['function write', '["cloudfront:GetFunction"]', '["cloudfront:UpdateFunction"]'],
+    ['extra read', '["cloudfront:GetFunction"]', '["cloudfront:GetFunction", "cloudfront:ListFunctions"]'],
+    ['distribution write', '["cloudfront:GetDistribution"]', '["cloudfront:UpdateDistribution"]'],
+    ['unrelated S3 widening', '"s3:GetObject",', '"s3:*",'],
+]) {
+    test(`homepage publisher read contract rejects ${name}`, () => {
+        const mutant = readIam.replace(before, after)
+        assert.notEqual(mutant, readIam, 'Mutation must actually change source')
+        assert.throws(() => homepageReadStatements(mutant, 'guarded'))
+    })
+}
+
+test('homepage read statements cannot be moved outside the frontend deployment policy', () => {
+    const block = readIam.match(/ {2}dynamic "statement" \{\n[\s\S]*?\n {2}\}\n/)[0]
+    assert.throws(() => homepageReadStatements(`${readIam.replace(block, '')}\n${block}`, 'guarded'))
+})
