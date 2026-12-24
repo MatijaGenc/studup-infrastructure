@@ -153,6 +153,71 @@ import, destroy, or reset production infrastructure from a local validation
 session. Production domains and managed resources include the website, API
 hosts, RDS, S3, CloudFront, WAF, and Secrets Manager.
 
+## Dormant public homepage HTML proposal
+
+`public_homepage_html_mode` defaults to `disabled`. Its new function has count
+zero and both optional behaviors expand to an empty list; the existing
+CloudFront configuration, SPA function and apex redirect remain unchanged.
+`public_homepage_html_document` is empty by default. Enabling requires an
+approved `public-homepage-<64 lowercase hex characters>.html` artifact.
+The single mode has three reviewed states: `disabled` creates nothing, `prepare`
+creates the function without associations, and `enabled` also adds both
+behaviors. `prepare` and `enabled` require the validated artifact name. A later
+function-only prepare plan permits native synthetic function checks before a
+separate distribution-association plan, without a targeted apply. Function
+tests cannot prove native behavior selection, caches or response delivery;
+those require post-association verification. No mode transition is authorized
+by this source proposal.
+
+The proposed enabled configuration adds two behaviors using the existing www
+origin, response headers, HTTPS redirect and GET/HEAD contract, with the managed
+CachingDisabled policy: literal `/` rewrites to the versioned document, while
+direct `/public-homepage-*` requests return a no-store 404. A URI rewrite does
+not reselect the cache behavior; the internal root fetch retains its original
+root behavior. All other paths retain their existing handlers and origins.
+
+This is source preparation only. The local tests prove a token-identical
+default-off desired-configuration projection and literal-path function behavior,
+not an AWS plan or native CloudFront path-normalization/cache result. Before any
+activation, separately review the actual frontend artifact, session/no-flash,
+theme/CSP/fonts, service-worker upgrade/offline behavior, reserved direct-path
+encoding variants, native function tests, response caches, deployment ordering,
+cost and phased rollback. Do not enable from this proposal or remove retained
+artifacts, imported policies, public grants or OAC configuration.
+
+A future rollout must follow these separate review gates:
+
+1. Verify the approved frontend manifest and exact content-hashed document,
+   retained assets, raw/public metadata and real session/theme/no-flash/CSP/font
+   and service-worker tests. Publish compatible artifacts only after the normal
+   frontend deployment review; existing root mapping stays neutral.
+2. Review a fresh complete `prepare` plan. Its proposed write scope must be only
+   the unassociated function; unrelated drift or distribution writes stop the
+   stage. After its separately approved apply, verify the exact published LIVE
+   function bytes and fresh ETag. Use CloudFront TestFunction with that ETag and
+   synthetic GET/HEAD root events, encoded/repeated/empty queries, direct reserved
+   paths and malformed/non-root inputs. Stop on any code/runtime/output mismatch.
+3. Review a separate fresh `enabled` plan after the preflight passes. Confirm
+   only the intended www behavior additions and the same pinned function/artifact
+   are proposed. Wait for the distribution to be Deployed after approved
+   association. Test actual root, query, private/auth/legacy, unknown, HEAD,
+   reserved and encoded/normalized paths plus existing assets/images/CV.
+   Verify origin/CSP/protocol, response hashes/headers, CachingDisabled behavior,
+   repeated cache requests and real browser/service-worker upgrade behavior.
+   Native function preflight alone does not establish these delivery results.
+4. If rollback is needed, first review `enabled` to `prepare`: restore the prior
+   behavior inventory, wait for Deployed and verify neutral root/private/unknown
+   delivery. Retain the document and all referenced assets. Only after confirmed
+   detachment may a separate `prepare` to `disabled` plan remove the function.
+   Do not wholesale-revert imported policy/OAC/public settings or remove assets
+   still referenced by an edge version, browser or service worker.
+
+The reserved-path 404 applies at the www CDN only. Existing stage-one public S3
+GetObject grants are preserved, so direct S3 access to a public document is
+still possible. This proposal is neither an access-control boundary nor proof
+that the document has only one accessible URL; private-only bucket cutover
+remains a separate owner decision.
+
 ## Contributing
 
 Keep changes focused, add tests for changed behavior, and update this README when

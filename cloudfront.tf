@@ -23,6 +23,27 @@ resource "aws_cloudfront_function" "root_redirect" {
   code     = file("${path.module}/cloudfront-functions/root-redirect.js")
 }
 
+# Dormant source proposal. Enabling this requires a separately reviewed artifact,
+# cache/routing plan and rollout; the default creates no function or behaviors.
+resource "aws_cloudfront_function" "public_homepage" {
+  count    = var.public_homepage_html_mode == "disabled" ? 0 : 1
+  provider = aws.us-east-1
+  name     = "studup-public-homepage"
+  runtime  = "cloudfront-js-2.0"
+  comment  = "Map only the public root; reject direct reserved document requests"
+  publish  = true
+  code = templatefile("${path.module}/cloudfront-functions/public-homepage.js.tftpl", {
+    public_homepage_document = var.public_homepage_html_document
+  })
+
+  lifecycle {
+    precondition {
+      condition     = var.public_homepage_html_document != ""
+      error_message = "An approved versioned public homepage document is required before preparing or enabling this proposal."
+    }
+  }
+}
+
 resource "aws_cloudfront_distribution" "studup" {
   enabled         = true
   comment         = ""
@@ -55,6 +76,44 @@ resource "aws_cloudfront_distribution" "studup" {
 
     s3_origin_config {
       origin_access_identity = aws_cloudfront_origin_access_identity.cv_files.cloudfront_access_identity_path
+    }
+  }
+
+  dynamic "ordered_cache_behavior" {
+    for_each = var.public_homepage_html_mode == "enabled" ? [1] : []
+    content {
+      path_pattern               = "/"
+      target_origin_id           = aws_s3_bucket.website.bucket_regional_domain_name
+      viewer_protocol_policy     = "redirect-to-https"
+      allowed_methods            = ["GET", "HEAD"]
+      cached_methods             = ["GET", "HEAD"]
+      compress                   = true
+      cache_policy_id            = "4135ea2d-6df8-44a3-9df3-4b5a84be39ad"
+      response_headers_policy_id = aws_cloudfront_response_headers_policy.csp.id
+      function_association {
+        event_type   = "viewer-request"
+        function_arn = aws_cloudfront_function.public_homepage[0].arn
+      }
+    }
+  }
+
+  # A rewritten URI does not reselect behavior. Root's internal document fetch
+  # retains the root behavior; direct reserved paths hit this separate guard.
+  dynamic "ordered_cache_behavior" {
+    for_each = var.public_homepage_html_mode == "enabled" ? [1] : []
+    content {
+      path_pattern               = "/public-homepage-*"
+      target_origin_id           = aws_s3_bucket.website.bucket_regional_domain_name
+      viewer_protocol_policy     = "redirect-to-https"
+      allowed_methods            = ["GET", "HEAD"]
+      cached_methods             = ["GET", "HEAD"]
+      compress                   = true
+      cache_policy_id            = "4135ea2d-6df8-44a3-9df3-4b5a84be39ad"
+      response_headers_policy_id = aws_cloudfront_response_headers_policy.csp.id
+      function_association {
+        event_type   = "viewer-request"
+        function_arn = aws_cloudfront_function.public_homepage[0].arn
+      }
     }
   }
 

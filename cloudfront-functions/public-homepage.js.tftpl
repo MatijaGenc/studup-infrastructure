@@ -1,0 +1,27 @@
+// CloudFront Functions runtime 2.0. Only enabled-only root/reserved behaviors use
+// this function; the existing SPA router and apex redirect remain unchanged.
+function handler(event) {
+    const request = event && event.request
+    if (!request || typeof request.uri !== 'string') return { statusCode: 400, statusDescription: 'Bad Request', headers: {} }
+    if (request.method !== 'GET' && request.method !== 'HEAD') {
+        return { statusCode: 405, statusDescription: 'Method Not Allowed', headers: {} }
+    }
+    if (request.uri === '/') {
+        const document = '${public_homepage_document}'
+        if (!/^public-homepage-[a-f0-9]{64}\.html$/.test(document)) {
+            return { statusCode: 503, statusDescription: 'Service Unavailable', headers: { 'cache-control': { value: 'no-store' } } }
+        }
+        request.uri = '/' + document
+        return request
+    }
+    const response = {
+        statusCode: 404,
+        statusDescription: 'Not Found',
+        headers: {
+            'content-type': { value: 'text/plain; charset=utf-8' },
+            'cache-control': { value: 'no-store' },
+        },
+    }
+    if (request.method === 'GET') response.body = 'Stranica nije pronađena.'
+    return response
+}

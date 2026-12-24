@@ -50,7 +50,7 @@ function body(items) {
                     depth === 0 &&
                     index > start &&
                     /^[A-Za-z_][A-Za-z_0-9-]*$/.test(items[index]) &&
-                    ['=', '{'].includes(items[index + 1])
+                    (items[index + 1] === '{' || (items[index + 1] === '=' && items[index + 2] !== '='))
                 )
                     break
                 if (['{', '[', '('].includes(items[index])) depth += 1
@@ -64,6 +64,73 @@ function body(items) {
         }
     }
     return { attrs, blocks }
+}
+
+function homepageBehavior(pattern) {
+    return tokens(`dynamic "ordered_cache_behavior" {
+      for_each = var.public_homepage_html_mode == "enabled" ? [1] : []
+      content {
+        path_pattern = "${pattern}"
+        target_origin_id = aws_s3_bucket.website.bucket_regional_domain_name
+        viewer_protocol_policy = "redirect-to-https"
+        allowed_methods = ["GET", "HEAD"]
+        cached_methods = ["GET", "HEAD"]
+        compress = true
+        cache_policy_id = "4135ea2d-6df8-44a3-9df3-4b5a84be39ad"
+        response_headers_policy_id = aws_cloudfront_response_headers_policy.csp.id
+        function_association {
+          event_type = "viewer-request"
+          function_arn = aws_cloudfront_function.public_homepage[0].arn
+        }
+      }
+    }`)
+}
+
+// Only these two exact default-disabled blocks are reviewed. Every other dynamic
+// shape still fails closed, including dynamic blocks nested in their content.
+function withoutHomepageBehaviors(items) {
+    const result = []
+    const patterns = ['/', '/public-homepage-*']
+    let seen = 0
+    for (let index = 0; index < items.length; ) {
+        if (items[index] !== 'dynamic') {
+            result.push(items[index++])
+            continue
+        }
+        assert.equal(items[index + 1], '"ordered_cache_behavior"', 'website compatibility: unreviewed dynamic block')
+        assert.equal(items[index + 2], '{', 'website compatibility: unsupported dynamic block')
+        const end = endBlock(items, index + 2)
+        assert.ok(seen < 2, 'website compatibility: duplicate optional homepage behavior')
+        assert.deepEqual(
+            items.slice(index, end),
+            homepageBehavior(patterns[seen++]),
+            'website compatibility: homepage proposal requires review',
+        )
+        index = end
+    }
+    assert.equal(seen, 2, 'website compatibility: both optional homepage behaviors required')
+    return result
+}
+
+function disabledHomepageCloudfrontTokens(source) {
+    const input = tokens(source)
+    const result = []
+    for (let index = 0; index < input.length; ) {
+        if (input[index] !== 'resource') {
+            result.push(input[index++])
+            continue
+        }
+        const end = endBlock(input, index + 3)
+        if (input[index + 1] === '"aws_cloudfront_function"' && input[index + 2] === '"public_homepage"') {
+            index = end
+            continue
+        }
+        if (input[index + 1] === '"aws_cloudfront_distribution"' && input[index + 2] === '"studup"') {
+            result.push(...input.slice(index, index + 4), ...withoutHomepageBehaviors(input.slice(index + 4, end - 1)), '}')
+        } else result.push(...input.slice(index, end))
+        index = end
+    }
+    return result
 }
 
 function requireWebsiteCompatibility(sources) {
@@ -100,8 +167,12 @@ function requireWebsiteCompatibility(sources) {
             type.startsWith('aws_cloudfront') ? 'cloudfront.tf' : 's3.tf',
             'website compatibility: moved resource requires review',
         )
-        assert.ok(!resource.items.includes('dynamic'), 'website compatibility: dynamic protected source requires review')
-        const node = body(resource.items)
+        const items =
+            type === 'aws_cloudfront_distribution' && name === 'studup'
+                ? withoutHomepageBehaviors(resource.items)
+                : resource.items
+        assert.ok(!items.includes('dynamic'), 'website compatibility: dynamic protected source requires review')
+        const node = body(items)
         assert.ok(
             !node.attrs.has('count') && !node.attrs.has('for_each'),
             'website compatibility: conditional protected resources require review',
@@ -142,6 +213,66 @@ function requireWebsiteCompatibility(sources) {
     inventory('aws_s3_bucket_public_access_block', ['website', 'root_redirect', 'profile_images', 'cv_files'])
     inventory('aws_cloudfront_distribution', ['studup', 'root_redirect'])
     inventory('aws_cloudfront_origin_access_control', ['website'])
+    inventory('aws_cloudfront_function', ['spa_routing', 'root_redirect', 'public_homepage'])
+    const optionalFunction = found.get('aws_cloudfront_function.public_homepage')
+    assert.equal(optionalFunction.file, 'cloudfront.tf', 'website compatibility: moved homepage function')
+    const homepageFunction = body(optionalFunction.items)
+    assert.deepEqual([...homepageFunction.attrs.keys()].sort(), [
+        'code',
+        'comment',
+        'count',
+        'name',
+        'provider',
+        'publish',
+        'runtime',
+    ])
+    attr(homepageFunction, 'count', 'var.public_homepage_html_mode == "disabled" ? 0 : 1')
+    attr(homepageFunction, 'provider', 'aws.us-east-1')
+    attr(homepageFunction, 'name', '"studup-public-homepage"')
+    attr(homepageFunction, 'runtime', '"cloudfront-js-2.0"')
+    attr(homepageFunction, 'publish', 'true')
+    attr(
+        homepageFunction,
+        'code',
+        // biome-ignore lint/suspicious/noTemplateCurlyInString: Match the literal Terraform path expression.
+        'templatefile("${path.module}/cloudfront-functions/public-homepage.js.tftpl", { public_homepage_document = var.public_homepage_html_document })',
+    )
+    assert.deepEqual([...homepageFunction.blocks.keys()], ['lifecycle'])
+    const homepageLifecycle = one(homepageFunction, 'lifecycle')
+    assert.equal(homepageLifecycle.attrs.size, 0, 'website compatibility: homepage lifecycle overrides require review')
+    assert.deepEqual([...homepageLifecycle.blocks.keys()], ['precondition'])
+    const precondition = one(homepageLifecycle, 'precondition')
+    assert.deepEqual([...precondition.attrs.keys()].sort(), ['condition', 'error_message'])
+    assert.equal(precondition.blocks.size, 0)
+    attr(precondition, 'condition', 'var.public_homepage_html_document != ""')
+    const variableItems = tokens(sources['public-homepage.tf'] || '')
+    const variables = new Map()
+    for (let index = 0; index < variableItems.length; ) {
+        assert.equal(variableItems[index], 'variable', 'website compatibility: literal homepage variables required')
+        const name = JSON.parse(variableItems[index + 1])
+        assert.ok(!variables.has(name), 'website compatibility: duplicate homepage variable')
+        assert.equal(variableItems[index + 2], '{')
+        const end = endBlock(variableItems, index + 2)
+        variables.set(name, body(variableItems.slice(index + 3, end - 1)))
+        index = end
+    }
+    assert.deepEqual([...variables.keys()].sort(), ['public_homepage_html_document', 'public_homepage_html_mode'])
+    const mode = variables.get('public_homepage_html_mode')
+    assert.deepEqual([...mode.attrs.keys()].sort(), ['default', 'description', 'type'])
+    assert.deepEqual([...mode.blocks.keys()], ['validation'])
+    attr(mode, 'type', 'string')
+    attr(mode, 'default', '"disabled"')
+    attr(one(mode, 'validation'), 'condition', 'contains(["disabled", "prepare", "enabled"], var.public_homepage_html_mode)')
+    const document = variables.get('public_homepage_html_document')
+    assert.deepEqual([...document.attrs.keys()].sort(), ['default', 'description', 'type'])
+    assert.deepEqual([...document.blocks.keys()], ['validation'])
+    attr(document, 'type', 'string')
+    attr(document, 'default', '""')
+    attr(
+        one(document, 'validation'),
+        'condition',
+        'var.public_homepage_html_document == "" || can(regex("^public-homepage-[a-f0-9]{64}\\\\.html$", var.public_homepage_html_document))',
+    )
     const oac = get('aws_cloudfront_origin_access_control', 'website')
     attr(oac, 'origin_access_control_origin_type', '"s3"')
     attr(oac, 'signing_behavior', '"always"')
@@ -344,4 +475,4 @@ function requireWebsiteCompatibility(sources) {
     }
 }
 
-module.exports = { requireWebsiteCompatibility }
+module.exports = { requireWebsiteCompatibility, disabledHomepageCloudfrontTokens }
