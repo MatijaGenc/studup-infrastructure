@@ -1,4 +1,5 @@
-# Dedicated application networking: never reuse this local for RDS or maintenance functions.
+# Dedicated function networking: never reuse this local for RDS. The rotation and
+# migration functions use it to reach Secrets Manager through the NAT gateway.
 locals {
   lambda_private_networks = var.lambda_internet_egress_enabled ? {
     "eu-south-1a" = "172.31.128.0/24"

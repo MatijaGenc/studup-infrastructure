@@ -1,5 +1,7 @@
 const { test } = require('node:test')
 const assert = require('node:assert/strict')
+const fs = require('node:fs')
+const path = require('node:path')
 const { checkPlan } = require('./check-email-egress-plan.cjs')
 function fixture() {
     const changes = []
@@ -185,3 +187,14 @@ test('nested false unknown metadata is known; nested true metadata is rejected',
     endpoint.after.cidr_blocks = ['0.0.0.0/0']
     assert.ok(checkPlan(plan, 'network-stage').length)
 })
+
+for (const [file, name] of [
+    ['rotation-lambda.tf', 'db_password_rotation'],
+    ['migration.tf', 'db_migrator'],
+])
+    test(`${name} reaches Secrets Manager through the private application subnets`, () => {
+        const source = fs.readFileSync(path.join(__dirname, '..', file), 'utf8')
+        const start = source.indexOf(`resource "aws_lambda_function" "${name}" {`)
+        assert.ok(start >= 0)
+        assert.match(source.slice(start), /subnet_ids\s*=\s*local\.application_subnet_ids/)
+    })
