@@ -244,7 +244,11 @@ function requireWebsiteCompatibility(sources) {
     const precondition = one(homepageLifecycle, 'precondition')
     assert.deepEqual([...precondition.attrs.keys()].sort(), ['condition', 'error_message'])
     assert.equal(precondition.blocks.size, 0)
-    attr(precondition, 'condition', 'var.public_homepage_html_document != ""')
+    attr(
+        precondition,
+        'condition',
+        'var.public_homepage_html_document == "public-homepage-current.html" || can(regex("^public-homepage-[a-f0-9]{64}\\\\.html$", var.public_homepage_html_document))',
+    )
     const variableItems = tokens(sources['public-homepage.tf'] || '')
     const variables = new Map()
     for (let index = 0; index < variableItems.length; ) {
@@ -275,7 +279,7 @@ function requireWebsiteCompatibility(sources) {
     attr(
         one(document, 'validation'),
         'condition',
-        'var.public_homepage_html_document == "" || can(regex("^public-homepage-[a-f0-9]{64}\\\\.html$", var.public_homepage_html_document))',
+        'var.public_homepage_html_document == "" || var.public_homepage_html_document == "public-homepage-current.html" || can(regex("^public-homepage-[a-f0-9]{64}\\\\.html$", var.public_homepage_html_document))',
     )
     const oac = get('aws_cloudfront_origin_access_control', 'website')
     attr(oac, 'origin_access_control_origin_type', '"s3"')

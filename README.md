@@ -159,7 +159,8 @@ hosts, RDS, S3, CloudFront, WAF, and Secrets Manager.
 zero and both optional behaviors expand to an empty list; the existing
 CloudFront configuration, SPA function and apex redirect remain unchanged.
 `public_homepage_html_document` is empty by default. Enabling requires an
-approved `public-homepage-<64 lowercase hex characters>.html` artifact.
+approved `public-homepage-<64 lowercase hex characters>.html` artifact or the exact
+`public-homepage-current.html` release alias. The immutable option remains supported.
 The mode has four reviewed states: `disabled` creates nothing; `prepare` creates
 only the unassociated function; `guarded` also attaches the reserved-path guard
 while root stays neutral; and `enabled` also attaches the root behavior. Every
@@ -171,7 +172,7 @@ mode transition is authorized by this source proposal.
 
 The proposed enabled configuration adds two behaviors using the existing www
 origin, response headers, HTTPS redirect and GET/HEAD contract, with the managed
-CachingDisabled policy: literal `/` rewrites to the versioned document, while
+CachingDisabled policy: literal `/` rewrites to the selected document or alias, while
 direct `/public-homepage-*` requests return a no-store 404. A URI rewrite does
 not reselect the cache behavior; the internal root fetch retains its original
 root behavior. All other paths retain their existing handlers and origins.
@@ -341,3 +342,23 @@ clients may retain the migration's query handling until their cached 301 expires
 The mandatory compatibility gate checks the reviewed literal REST/OAC, import,
 policy, routing and rollback source shapes. It rejects unfamiliar protected shapes;
 it is neither a general Terraform parser nor evidence of live configuration.
+
+### Stable alias release contract (source only)
+
+The exact `public-homepage-current.html` option avoids a Terraform/function update
+for every frontend release. Its bytes must equal an approved immutable versioned
+document, with the SHA256 binding recorded in the reviewed release manifest. A
+future opt-in publisher must verify dependencies, neutral entrypoints and the
+immutable document before replacing the alias with one final atomic object PUT.
+Use revalidation/no-store metadata, keep root CachingDisabled and exclude both the
+alias and immutable public documents from service-worker precaching. Direct alias
+requests remain covered by the existing `/public-homepage-*` no-store 404 guard.
+
+This contract does not implement a publisher or change the default frontend build,
+workflow, IAM or any mode default. Before activation, the normal release workflow
+must advance the alias on every opted-in release or fail closed; an initial rollout
+alone does not finish that lifecycle. Preserve prior manifest/alias bytes and all
+referenced assets for rollback. Replacing the alias is atomic only for that object;
+restoring its prior bytes rolls back root selection, not the entire neutral index
+or service-worker release. Full application rollback needs its own compatibility
+and publication review. Existing phased preparation/guard/enable gates still apply.

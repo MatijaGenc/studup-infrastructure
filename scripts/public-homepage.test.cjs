@@ -14,6 +14,17 @@ const sources = Object.fromEntries(
 )
 const template = readFileSync(join(root, 'cloudfront-functions/public-homepage.js.tftpl'), 'utf8')
 const document = `public-homepage-${'a'.repeat(64)}.html`
+const alias = 'public-homepage-current.html'
+const invalidAliases = [
+    'public-homepage-current.htm',
+    'public-homepage-CURRENT.html',
+    'public-homepage-current.html.bak',
+    '/public-homepage-current.html',
+    '../public-homepage-current.html',
+    'public-homepage-current.html?version=1',
+    'public-homepage-current.html#fragment',
+    'public-homepage-%63urrent.html',
+]
 function functionFor(filename = document) {
     const context = vm.createContext({})
     // Test rendering of the single validated Terraform template variable.
@@ -53,12 +64,15 @@ test('one validated mode separates preparation, reserved guarding and root assoc
         ).length,
         1,
     )
-    assert.match(sources['cloudfront.tf'], /precondition\s*\{\s*condition\s*=\s*var\.public_homepage_html_document != ""/)
+    assert.match(
+        sources['cloudfront.tf'],
+        /precondition\s*\{\s*condition\s*=\s*var\.public_homepage_html_document == "public-homepage-current\.html" \|\| can\(regex\(/,
+    )
 })
 
-test('existing SPA, apex and public homepage function bytes stay unchanged', () => {
+test('existing SPA/apex bytes and reviewed public homepage template stay pinned', () => {
     for (const [file, hash] of [
-        ['public-homepage.js.tftpl', '593931d8fcec6dd5478fb1a81c8c89a61d86af1f99d4033eee0af636ae5e1493'],
+        ['public-homepage.js.tftpl', 'af745828c2b06cef792f0ee9eec18c075017223efd66c0a292e3a31a87652140'],
         ['spa-routing.js', '0d0e78d65ba291befe76f19ed34329a7784bcbaf6d8ab9a09c25271c747b2656'],
         ['root-redirect.js', '8ee6687ae52e46b45304de2b154af40833aac9845d2cf83092946ab8e17edc32'],
     ])
@@ -89,6 +103,7 @@ for (const method of ['GET', 'HEAD']) {
 
 for (const uri of [
     `/${document}`,
+    `/${alias}`,
     '/public-homepage-',
     '/public-homepage-other.html',
     '//',
@@ -114,6 +129,7 @@ test('missing/malformed input and unapproved document cannot rewrite', () => {
     for (const method of ['POST', 'PUT', 'DELETE', 'OPTIONS'])
         assert.equal(homepage({ request: request('/', method) }).statusCode, 405)
     for (const filename of [
+        ...invalidAliases,
         '',
         'index.html',
         `public-homepage-${'a'.repeat(63)}.html`,
@@ -129,7 +145,7 @@ test('missing/malformed input and unapproved document cannot rewrite', () => {
 
 // Deliberately models literal paths only. CloudFront's native normalization and
 // behavior matching remain rollout gates, not conclusions from this emulator.
-function localDispatch(mode, input) {
+function localDispatch(mode, input, filename = document) {
     const enabled = mode === 'enabled'
     const guarded = ['guarded', 'enabled'].includes(mode)
     const behavior =
@@ -145,7 +161,7 @@ function localDispatch(mode, input) {
                     ? 'cv'
                     : 'default'
     const output = ['public-root', 'reserved-document'].includes(behavior)
-        ? homepage({ request: input })
+        ? functionFor(filename)({ request: input })
         : behavior === 'default'
           ? spa.handler({ request: input })
           : input
@@ -158,7 +174,7 @@ function literalModeProjection(mode, filename) {
     requireWebsiteCompatibility(sources)
     const allowed = JSON.parse(sources['public-homepage.tf'].match(/contains\((\[[^\]]+\]), var\.public_homepage_html_mode\)/)[1])
     assert.ok(allowed.includes(mode), 'invalid mode')
-    assert.ok(filename === '' || /^public-homepage-[a-f0-9]{64}\.html$/.test(filename), 'invalid document')
+    assert.ok(filename === '' || filename === alias || /^public-homepage-[a-f0-9]{64}\.html$/.test(filename), 'invalid document')
     const count = sources['cloudfront.tf'].match(
         /resource "aws_cloudfront_function" "public_homepage" \{\s*count\s*=\s*([^\n]+)/,
     )[1]
@@ -186,7 +202,9 @@ for (const [mode, functions, behaviors] of [
     ['enabled', 1, ['/', '/public-homepage-*']],
 ]) {
     test(`${mode} has the exact literal optional function/behavior inventory`, () => {
-        assert.deepEqual(literalModeProjection(mode, mode === 'disabled' ? '' : document), { functions, behaviors })
+        for (const filename of [document, alias])
+            assert.deepEqual(literalModeProjection(mode, filename), { functions, behaviors })
+        if (mode === 'disabled') assert.deepEqual(literalModeProjection(mode, ''), { functions, behaviors })
     })
 }
 
@@ -195,11 +213,13 @@ test('guarded rejects reserved GET/HEAD before publication while root and privat
         assert.deepEqual(localDispatch('guarded', request('/', method)), localDispatch('prepare', request('/', method)))
         for (const path of ['/prijava', '/pocetna', '/auth', '/unknown', '/images/synthetic.png', '/cv/synthetic.pdf'])
             assert.deepEqual(localDispatch('guarded', request(path, method)), localDispatch('prepare', request(path, method)))
-        const result = localDispatch('guarded', request(`/${document}`, method))
-        assert.equal(result.selectedBehavior, 'reserved-document')
-        assert.equal(result.output.statusCode, 404)
-        assert.equal(result.output.headers['cache-control'].value, 'no-store')
-        assert.equal('body' in result.output, method === 'GET')
+        for (const filename of [document, alias]) {
+            const result = localDispatch('guarded', request(`/${filename}`, method), filename)
+            assert.equal(result.selectedBehavior, 'reserved-document')
+            assert.equal(result.output.statusCode, 404)
+            assert.equal(result.output.headers['cache-control'].value, 'no-store')
+            assert.equal('body' in result.output, method === 'GET')
+        }
     }
 })
 
@@ -209,6 +229,7 @@ test('invalid modes/documents cannot produce a reviewed source inventory', () =>
     for (const mode of ['prepare', 'guarded', 'enabled']) {
         assert.throws(() => literalModeProjection(mode, ''), /requires document/)
         for (const filename of [
+            ...invalidAliases,
             'index.html',
             `public-homepage-${'a'.repeat(63)}.html`,
             `public-homepage-${'A'.repeat(64)}.html`,
@@ -340,3 +361,29 @@ test('proposal guard rejects reversed optional behavior ordering', () => {
     assert.notEqual(reversed, source)
     assert.throws(() => requireWebsiteCompatibility({ ...sources, 'cloudfront.tf': reversed }))
 })
+
+for (const method of ['GET', 'HEAD']) {
+    test(`${method} exact current alias rewrites only enabled root and preserves request identity`, () => {
+        const input = request('/', method)
+        input.querystring = { repeat: { value: '%2F', multiValue: [{ value: '%2F' }, { value: '' }] } }
+        input.cookies = { synthetic: { value: 'retained' } }
+        const before = JSON.stringify(input)
+        const result = localDispatch('enabled', input, alias)
+        assert.equal(result.selectedBehavior, 'public-root')
+        assert.equal(result.output, input)
+        assert.equal(result.output.uri, `/${alias}`)
+        assert.equal(JSON.stringify({ ...result.output, uri: '/' }), before)
+        for (const mode of ['disabled', 'prepare', 'guarded'])
+            assert.deepEqual(localDispatch(mode, request('/', method), alias), localDispatch(mode, request('/', method)))
+    })
+}
+
+for (const [label, file, before, after] of [
+    ['alias validation broadened', 'public-homepage.tf', '== "public-homepage-current.html"', '!= ""'],
+    ['alias precondition broadened', 'cloudfront.tf', '== "public-homepage-current.html"', '!= ""'],
+]) {
+    test(`proposal guard rejects ${label}`, () => {
+        assert.ok(sources[file].includes(before))
+        assert.throws(() => requireWebsiteCompatibility({ ...sources, [file]: sources[file].replace(before, after) }))
+    })
+}

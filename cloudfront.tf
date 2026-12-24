@@ -38,8 +38,8 @@ resource "aws_cloudfront_function" "public_homepage" {
 
   lifecycle {
     precondition {
-      condition     = var.public_homepage_html_document != ""
-      error_message = "An approved versioned public homepage document is required before preparing or enabling this proposal."
+      condition     = var.public_homepage_html_document == "public-homepage-current.html" || can(regex("^public-homepage-[a-f0-9]{64}\\.html$", var.public_homepage_html_document))
+      error_message = "An approved immutable public homepage document or exact current alias is required before preparing or enabling this proposal."
     }
   }
 }

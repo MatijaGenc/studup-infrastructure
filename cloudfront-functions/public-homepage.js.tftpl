@@ -8,7 +8,7 @@ function handler(event) {
     }
     if (request.uri === '/') {
         const document = '${public_homepage_document}'
-        if (!/^public-homepage-[a-f0-9]{64}\.html$/.test(document)) {
+        if (document !== 'public-homepage-current.html' && !/^public-homepage-[a-f0-9]{64}\.html$/.test(document)) {
             return { statusCode: 503, statusDescription: 'Service Unavailable', headers: { 'cache-control': { value: 'no-store' } } }
         }
         request.uri = '/' + document
