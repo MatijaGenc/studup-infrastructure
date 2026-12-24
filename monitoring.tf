@@ -96,29 +96,86 @@ resource "aws_cloudwatch_metric_alarm" "rotation_lambda_errors" {
   }
 }
 
-resource "aws_cloudwatch_log_metric_filter" "health_check_failure" {
-  name           = "studup-health-check-failure"
-  pattern        = "Health check failed"
-  log_group_name = "/aws/lambda/DataHandler"
+# Counts successful checks instead of failures, so a checker that stops running
+# also raises the alarm.
+resource "aws_cloudwatch_log_metric_filter" "availability" {
+  name           = "studup-availability-healthy"
+  pattern        = "{ $.msg = \"Availability check completed\" && $.healthy IS TRUE }"
+  log_group_name = aws_cloudwatch_log_group.outbox_worker.name
 
   metric_transformation {
-    name      = "HealthCheckFailure"
+    name      = "AvailabilityHealthy"
     namespace = "StudUp"
     value     = "1"
   }
 }
 
-resource "aws_cloudwatch_metric_alarm" "health_check_failure" {
-  alarm_name          = "studup-health-check-failure"
-  comparison_operator = "GreaterThanThreshold"
-  evaluation_periods  = "1"
-  metric_name         = "HealthCheckFailure"
+resource "aws_cloudwatch_metric_alarm" "availability" {
+  alarm_name          = "studup-availability"
+  comparison_operator = "LessThanThreshold"
+  evaluation_periods  = "2"
+  metric_name         = "AvailabilityHealthy"
   namespace           = "StudUp"
-  period              = "300"
+  period              = "600"
   statistic           = "Sum"
   threshold           = "1"
-  alarm_description   = "Health check endpoint returned 503 (database unreachable)"
+  alarm_description   = "The public API, its database or the website has not passed a check for 20 minutes"
   alarm_actions       = [aws_sns_topic.alarms.arn]
+  ok_actions          = [aws_sns_topic.alarms.arn]
+  treat_missing_data  = "breaching"
+}
+
+resource "aws_cloudwatch_log_metric_filter" "account_deletion_failures" {
+  name           = "studup-account-deletion-failures"
+  pattern        = "{ $.msg = \"Account deletion run completed\" && ($.failed > 0 || $.storageFailed > 0) }"
+  log_group_name = aws_cloudwatch_log_group.outbox_worker.name
+
+  metric_transformation {
+    name      = "AccountDeletionFailures"
+    namespace = "StudUp"
+    value     = "1"
+  }
+}
+
+resource "aws_cloudwatch_metric_alarm" "account_deletion_failures" {
+  alarm_name          = "studup-account-deletion-failures"
+  comparison_operator = "GreaterThanThreshold"
+  evaluation_periods  = "1"
+  metric_name         = "AccountDeletionFailures"
+  namespace           = "StudUp"
+  period              = "3600"
+  statistic           = "Sum"
+  threshold           = "0"
+  alarm_description   = "A due account deletion failed or left stored files behind"
+  alarm_actions       = [aws_sns_topic.alarms.arn]
+  treat_missing_data  = "notBreaching"
+}
+
+# Without this, a deletion schedule that stops succeeding would go unnoticed.
+resource "aws_cloudwatch_log_metric_filter" "account_deletion_runs" {
+  name           = "studup-account-deletion-runs"
+  pattern        = "{ $.msg = \"Account deletion run completed\" }"
+  log_group_name = aws_cloudwatch_log_group.outbox_worker.name
+
+  metric_transformation {
+    name      = "AccountDeletionRuns"
+    namespace = "StudUp"
+    value     = "1"
+  }
+}
+
+resource "aws_cloudwatch_metric_alarm" "account_deletion_runs" {
+  alarm_name          = "studup-account-deletion-not-running"
+  comparison_operator = "LessThanThreshold"
+  evaluation_periods  = "1"
+  metric_name         = "AccountDeletionRuns"
+  namespace           = "StudUp"
+  period              = "21600"
+  statistic           = "Sum"
+  threshold           = "1"
+  alarm_description   = "Automatic account deletion has not completed a run for 6 hours"
+  alarm_actions       = [aws_sns_topic.alarms.arn]
+  treat_missing_data  = "breaching"
 }
 
 resource "aws_cloudwatch_metric_alarm" "rds_cpu" {

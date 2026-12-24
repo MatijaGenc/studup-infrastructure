@@ -50,6 +50,17 @@ resource "aws_iam_role_policy_attachment" "rotation_vpc" {
   policy_arn = "arn:aws:iam::aws:policy/service-role/AWSLambdaVPCAccessExecutionRole"
 }
 
+# Lambda created this group itself, so it had no retention period.
+import {
+  to = aws_cloudwatch_log_group.db_password_rotation
+  id = "/aws/lambda/studup-db-password-rotation"
+}
+
+resource "aws_cloudwatch_log_group" "db_password_rotation" {
+  name              = "/aws/lambda/studup-db-password-rotation"
+  retention_in_days = 30
+}
+
 resource "aws_lambda_function" "db_password_rotation" {
   function_name    = "studup-db-password-rotation"
   role             = aws_iam_role.rotation_lambda.arn

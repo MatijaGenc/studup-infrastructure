@@ -54,8 +54,14 @@ variable "db_allocated_storage" {
   default     = 20
 }
 
+variable "data_handler_memory_size" {
+  description = "DataHandler memory in MB. Lambda CPU scales with memory, which dominates the first request on a new instance."
+  type        = number
+  default     = 1024
+}
+
 variable "lambda_memory_size" {
-  description = "Lambda memory size in MB"
+  description = "Outbox worker memory size in MB"
   type        = number
   default     = 256
 }
