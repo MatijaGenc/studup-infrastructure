@@ -1,0 +1,20 @@
+const crypto = require('crypto')
+
+${spa_routing}
+
+function handler(event) {
+    const authorization = event.request.headers.authorization
+    const given = authorization ? authorization.value : ''
+    if (crypto.createHash('sha256').update(given).digest('hex') !== '${credential_hash}') {
+        return {
+            statusCode: 401,
+            statusDescription: 'Unauthorized',
+            headers: {
+                'www-authenticate': { value: 'Basic realm="StudUp test"' },
+                'cache-control': { value: 'no-store' },
+            },
+        }
+    }
+    delete event.request.headers.authorization
+    return routePage(event)
+}
