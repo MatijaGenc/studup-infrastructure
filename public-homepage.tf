@@ -1,11 +1,11 @@
 variable "public_homepage_html_mode" {
-  description = "disabled preserves existing configuration; prepare creates only the function; enabled also associates root/reserved behaviors. Each transition needs separate review."
+  description = "disabled preserves existing configuration; prepare creates only the function; guarded also associates only the reserved guard; enabled also associates the root. Each transition needs separate review."
   type        = string
   default     = "disabled"
 
   validation {
-    condition     = contains(["disabled", "prepare", "enabled"], var.public_homepage_html_mode)
-    error_message = "public_homepage_html_mode must be disabled, prepare or enabled."
+    condition     = contains(["disabled", "prepare", "guarded", "enabled"], var.public_homepage_html_mode)
+    error_message = "public_homepage_html_mode must be disabled, prepare, guarded or enabled."
   }
 }
 

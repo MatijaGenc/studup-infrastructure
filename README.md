@@ -160,14 +160,14 @@ zero and both optional behaviors expand to an empty list; the existing
 CloudFront configuration, SPA function and apex redirect remain unchanged.
 `public_homepage_html_document` is empty by default. Enabling requires an
 approved `public-homepage-<64 lowercase hex characters>.html` artifact.
-The single mode has three reviewed states: `disabled` creates nothing, `prepare`
-creates the function without associations, and `enabled` also adds both
-behaviors. `prepare` and `enabled` require the validated artifact name. A later
-function-only prepare plan permits native synthetic function checks before a
-separate distribution-association plan, without a targeted apply. Function
-tests cannot prove native behavior selection, caches or response delivery;
-those require post-association verification. No mode transition is authorized
-by this source proposal.
+The mode has four reviewed states: `disabled` creates nothing; `prepare` creates
+only the unassociated function; `guarded` also attaches the reserved-path guard
+while root stays neutral; and `enabled` also attaches the root behavior. Every
+non-disabled mode requires the validated artifact name. Function-only preparation
+permits native synthetic checks before a separate guarded association plan,
+without a targeted apply. Function tests cannot prove native behavior selection,
+caches or response delivery; those require post-association verification. No
+mode transition is authorized by this source proposal.
 
 The proposed enabled configuration adds two behaviors using the existing www
 origin, response headers, HTTPS redirect and GET/HEAD contract, with the managed
@@ -189,26 +189,38 @@ A future rollout must follow these separate review gates:
 
 1. Verify the approved frontend manifest and exact content-hashed document,
    retained assets, raw/public metadata and real session/theme/no-flash/CSP/font
-   and service-worker tests. Publish compatible artifacts only after the normal
-   frontend deployment review; existing root mapping stays neutral.
+   and service-worker tests offline. Do not publish the reserved document yet.
 2. Review a fresh complete `prepare` plan. Its proposed write scope must be only
    the unassociated function; unrelated drift or distribution writes stop the
    stage. After its separately approved apply, verify the exact published LIVE
    function bytes and fresh ETag. Use CloudFront TestFunction with that ETag and
    synthetic GET/HEAD root events, encoded/repeated/empty queries, direct reserved
    paths and malformed/non-root inputs. Stop on any code/runtime/output mismatch.
-3. Review a separate fresh `enabled` plan after the preflight passes. Confirm
-   only the intended www behavior additions and the same pinned function/artifact
-   are proposed. Wait for the distribution to be Deployed after approved
-   association. Test actual root, query, private/auth/legacy, unknown, HEAD,
-   reserved and encoded/normalized paths plus existing assets/images/CV.
-   Verify origin/CSP/protocol, response hashes/headers, CachingDisabled behavior,
-   repeated cache requests and real browser/service-worker upgrade behavior.
-   Native function preflight alone does not establish these delivery results.
-4. If rollback is needed, first review `enabled` to `prepare`: restore the prior
-   behavior inventory, wait for Deployed and verify neutral root/private/unknown
-   delivery. Retain the document and all referenced assets. Only after confirmed
-   detachment may a separate `prepare` to `disabled` plan remove the function.
+3. Review a separate fresh `guarded` plan. Only the reserved-prefix behavior is
+   added to www; root and all legacy/private behavior stay neutral. After approved
+   association, wait for Deployed and verify real root bytes still equal the
+   neutral index and reserved GET/HEAD paths return no-store 404. Include raw,
+   encoded and normalized path variants; local literal-path tests do not establish
+   CloudFront behavior selection. Stop before publishing if any guard check fails.
+4. After the normal frontend publication review, publish compatible dependency
+   assets before the versioned document, with the guard already active. Verify
+   exact object and dependency hashes/metadata against the approved manifest.
+   Keep root neutral until this succeeds. Publishing before the guard could expose
+   a reserved HTML URL through the existing SPA pass-through; enabling root before
+   the document exists could make root unavailable.
+5. Review a fresh `enabled` plan after publication verification. Only the intended
+   root behavior is added relative to `guarded`, using the same pinned function
+   and artifact. Wait for Deployed after approved association. Test actual root,
+   query, private/auth/legacy, unknown, HEAD, reserved and encoded/normalized paths,
+   plus existing assets/images/CV. Verify origin/CSP/protocol, response hashes and
+   headers, CachingDisabled behavior, repeated requests and real browser/worker
+   compatibility. Native function preflight alone does not establish delivery.
+6. If rollback is needed, first review `enabled` to `guarded`: detach root while
+   retaining the reserved guard, document and referenced assets. Wait for Deployed
+   and verify neutral root/private/unknown delivery. Keep the guard attached while
+   any reserved document is retained. Only after separately approved removal of
+   owned documents and verified absence may `guarded` to `prepare` detach the
+   guard; a later `prepare` to `disabled` plan may remove the unassociated function.
    Do not wholesale-revert imported policy/OAC/public settings or remove assets
    still referenced by an edge version, browser or service worker.
 

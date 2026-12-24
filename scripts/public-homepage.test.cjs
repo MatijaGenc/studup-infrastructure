@@ -36,22 +36,29 @@ test('default-off projection preserves every existing CloudFront HCL token from 
     assert.match(sources['public-homepage.tf'], /variable "public_homepage_html_mode"[\s\S]*?default\s*=\s*"disabled"/)
 })
 
-test('one validated mode separates function preparation from distribution association', () => {
+test('one validated mode separates preparation, reserved guarding and root association', () => {
     requireWebsiteCompatibility(sources)
     assert.match(
         sources['public-homepage.tf'],
-        /contains\(\["disabled", "prepare", "enabled"\], var\.public_homepage_html_mode\)/,
+        /contains\(\["disabled", "prepare", "guarded", "enabled"\], var\.public_homepage_html_mode\)/,
     )
     assert.match(sources['cloudfront.tf'], /count\s*=\s*var\.public_homepage_html_mode == "disabled" \? 0 : 1/)
     assert.equal(
         sources['cloudfront.tf'].match(/for_each = var\.public_homepage_html_mode == "enabled" \? \[1\] : \[\]/g).length,
-        2,
+        1,
+    )
+    assert.equal(
+        sources['cloudfront.tf'].match(
+            /for_each = contains\(\["guarded", "enabled"\], var\.public_homepage_html_mode\) \? \[1\] : \[\]/g,
+        ).length,
+        1,
     )
     assert.match(sources['cloudfront.tf'], /precondition\s*\{\s*condition\s*=\s*var\.public_homepage_html_document != ""/)
 })
 
-test('existing SPA and apex function bytes stay unchanged', () => {
+test('existing SPA, apex and public homepage function bytes stay unchanged', () => {
     for (const [file, hash] of [
+        ['public-homepage.js.tftpl', '593931d8fcec6dd5478fb1a81c8c89a61d86af1f99d4033eee0af636ae5e1493'],
         ['spa-routing.js', '0d0e78d65ba291befe76f19ed34329a7784bcbaf6d8ab9a09c25271c747b2656'],
         ['root-redirect.js', '8ee6687ae52e46b45304de2b154af40833aac9845d2cf83092946ab8e17edc32'],
     ])
@@ -122,11 +129,13 @@ test('missing/malformed input and unapproved document cannot rewrite', () => {
 
 // Deliberately models literal paths only. CloudFront's native normalization and
 // behavior matching remain rollout gates, not conclusions from this emulator.
-function localDispatch(enabled, input) {
+function localDispatch(mode, input) {
+    const enabled = mode === 'enabled'
+    const guarded = ['guarded', 'enabled'].includes(mode)
     const behavior =
         enabled && input.uri === '/'
             ? 'public-root'
-            : enabled && input.uri.startsWith('/public-homepage-')
+            : guarded && input.uri.startsWith('/public-homepage-')
               ? 'reserved-document'
               : input.uri === '/index.html'
                 ? 'index'
@@ -143,11 +152,78 @@ function localDispatch(enabled, input) {
     return { selectedBehavior: behavior, output }
 }
 
+// Evaluate only the reviewed literal expressions, never arbitrary HCL or JavaScript.
+// This is a source contract, not a Terraform plan or native edge routing proof.
+function literalModeProjection(mode, filename) {
+    requireWebsiteCompatibility(sources)
+    const allowed = JSON.parse(sources['public-homepage.tf'].match(/contains\((\[[^\]]+\]), var\.public_homepage_html_mode\)/)[1])
+    assert.ok(allowed.includes(mode), 'invalid mode')
+    assert.ok(filename === '' || /^public-homepage-[a-f0-9]{64}\.html$/.test(filename), 'invalid document')
+    const count = sources['cloudfront.tf'].match(
+        /resource "aws_cloudfront_function" "public_homepage" \{\s*count\s*=\s*([^\n]+)/,
+    )[1]
+    assert.equal(count.trim(), 'var.public_homepage_html_mode == "disabled" ? 0 : 1')
+    const functions = mode === 'disabled' ? 0 : 1
+    assert.ok(!functions || filename !== '', 'prepared function requires document')
+    const behaviors = [
+        ...sources['cloudfront.tf'].matchAll(
+            /dynamic "ordered_cache_behavior" \{\s*for_each = ([^\n]+)\s*content \{\s*path_pattern\s*=\s*"([^"\n]+)"/g,
+        ),
+    ]
+        .filter(([, expression]) => {
+            if (expression === 'var.public_homepage_html_mode == "enabled" ? [1] : []') return mode === 'enabled'
+            assert.equal(expression, 'contains(["guarded", "enabled"], var.public_homepage_html_mode) ? [1] : []')
+            return ['guarded', 'enabled'].includes(mode)
+        })
+        .map(([, , pattern]) => pattern)
+    return { functions, behaviors }
+}
+
+for (const [mode, functions, behaviors] of [
+    ['disabled', 0, []],
+    ['prepare', 1, []],
+    ['guarded', 1, ['/public-homepage-*']],
+    ['enabled', 1, ['/', '/public-homepage-*']],
+]) {
+    test(`${mode} has the exact literal optional function/behavior inventory`, () => {
+        assert.deepEqual(literalModeProjection(mode, mode === 'disabled' ? '' : document), { functions, behaviors })
+    })
+}
+
+test('guarded rejects reserved GET/HEAD before publication while root and private routing stay neutral', () => {
+    for (const method of ['GET', 'HEAD']) {
+        assert.deepEqual(localDispatch('guarded', request('/', method)), localDispatch('prepare', request('/', method)))
+        for (const path of ['/prijava', '/pocetna', '/auth', '/unknown', '/images/synthetic.png', '/cv/synthetic.pdf'])
+            assert.deepEqual(localDispatch('guarded', request(path, method)), localDispatch('prepare', request(path, method)))
+        const result = localDispatch('guarded', request(`/${document}`, method))
+        assert.equal(result.selectedBehavior, 'reserved-document')
+        assert.equal(result.output.statusCode, 404)
+        assert.equal(result.output.headers['cache-control'].value, 'no-store')
+        assert.equal('body' in result.output, method === 'GET')
+    }
+})
+
+test('invalid modes/documents cannot produce a reviewed source inventory', () => {
+    for (const mode of ['', 'guard', 'ENABLED', 'preparation', null])
+        assert.throws(() => literalModeProjection(mode, document), /invalid mode/)
+    for (const mode of ['prepare', 'guarded', 'enabled']) {
+        assert.throws(() => literalModeProjection(mode, ''), /requires document/)
+        for (const filename of [
+            'index.html',
+            `public-homepage-${'a'.repeat(63)}.html`,
+            `public-homepage-${'A'.repeat(64)}.html`,
+            '../index.html',
+            `${document}?x=1`,
+        ])
+            assert.throws(() => literalModeProjection(mode, filename), /invalid document/)
+    }
+})
+
 test('literal root keeps originally selected disabled-cache behavior after URI rewrite', () => {
-    const result = localDispatch(true, request('/'))
+    const result = localDispatch('enabled', request('/'))
     assert.equal(result.selectedBehavior, 'public-root')
     assert.equal(result.output.uri, `/${document}`)
-    assert.equal(localDispatch(true, request(`/${document}`)).output.statusCode, 404)
+    assert.equal(localDispatch('enabled', request(`/${document}`)).output.statusCode, 404)
     // Direct reserved requests select the guard; internal rewriting never
     // restarts behavior selection. The HCL guard checks CachingDisabled on both.
     requireWebsiteCompatibility(sources)
@@ -168,11 +244,11 @@ test('canonical/legacy/private/unknown/object paths keep the existing handler an
     ]) {
         for (const method of ['GET', 'HEAD'])
             assert.deepEqual(
-                JSON.parse(JSON.stringify(localDispatch(true, request(uri, method)))),
-                JSON.parse(JSON.stringify(localDispatch(false, request(uri, method)))),
+                JSON.parse(JSON.stringify(localDispatch('enabled', request(uri, method)))),
+                JSON.parse(JSON.stringify(localDispatch('disabled', request(uri, method)))),
             )
     }
-    assert.equal(localDispatch(false, request(`/${document}`)).selectedBehavior, 'default')
+    assert.equal(localDispatch('disabled', request(`/${document}`)).selectedBehavior, 'default')
 })
 
 for (const [label, file, before, after] of [
@@ -199,8 +275,32 @@ for (const [label, file, before, after] of [
     [
         'unvalidated mode',
         'public-homepage.tf',
-        'contains(["disabled", "prepare", "enabled"], var.public_homepage_html_mode)',
+        'contains(["disabled", "prepare", "guarded", "enabled"], var.public_homepage_html_mode)',
         'true',
+    ],
+    [
+        'root prematurely enabled in guarded',
+        'cloudfront.tf',
+        'for_each = var.public_homepage_html_mode == "enabled" ? [1] : []',
+        'for_each = contains(["guarded", "enabled"], var.public_homepage_html_mode) ? [1] : []',
+    ],
+    [
+        'reserved guard missing in guarded',
+        'cloudfront.tf',
+        'for_each = contains(["guarded", "enabled"], var.public_homepage_html_mode) ? [1] : []',
+        'for_each = var.public_homepage_html_mode == "enabled" ? [1] : []',
+    ],
+    [
+        'reserved guard associated in prepare',
+        'cloudfront.tf',
+        'for_each = contains(["guarded", "enabled"], var.public_homepage_html_mode) ? [1] : []',
+        'for_each = contains(["prepare", "guarded", "enabled"], var.public_homepage_html_mode) ? [1] : []',
+    ],
+    [
+        'function missing in guarded',
+        'cloudfront.tf',
+        'var.public_homepage_html_mode == "disabled" ? 0 : 1',
+        'contains(["disabled", "guarded"], var.public_homepage_html_mode) ? 0 : 1',
     ],
     ['wildcard root', 'cloudfront.tf', 'path_pattern               = "/"', 'path_pattern = "/*"'],
     ['missing reserved guard', 'cloudfront.tf', 'path_pattern               = "/public-homepage-*"', 'path_pattern = "/other-*"'],
@@ -229,3 +329,14 @@ for (const [label, file, before, after] of [
         assert.throws(() => requireWebsiteCompatibility({ ...sources, [file]: sources[file].replace(before, after) }))
     })
 }
+
+test('proposal guard rejects reversed optional behavior ordering', () => {
+    const source = sources['cloudfront.tf']
+    const first = source.indexOf('  dynamic "ordered_cache_behavior"')
+    const second = source.indexOf('  dynamic "ordered_cache_behavior"', first + 1)
+    const end = source.indexOf('  ordered_cache_behavior {', second)
+    assert.ok(first > 0 && second > first && end > second)
+    const reversed = source.slice(0, first) + source.slice(second, end) + source.slice(first, second) + source.slice(end)
+    assert.notEqual(reversed, source)
+    assert.throws(() => requireWebsiteCompatibility({ ...sources, 'cloudfront.tf': reversed }))
+})
