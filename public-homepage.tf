@@ -10,12 +10,12 @@ variable "public_homepage_html_mode" {
 }
 
 variable "public_homepage_html_document" {
-  description = "Approved public-homepage-<full SHA256>.html object name; empty while the proposal is disabled."
+  description = "Approved immutable public-homepage-<full SHA256>.html or exact public-homepage-current.html release alias; empty while disabled."
   type        = string
   default     = ""
 
   validation {
-    condition     = var.public_homepage_html_document == "" || can(regex("^public-homepage-[a-f0-9]{64}\\.html$", var.public_homepage_html_document))
-    error_message = "Use an empty disabled value or exactly public-homepage-<64 lowercase hex characters>.html."
+    condition     = var.public_homepage_html_document == "" || var.public_homepage_html_document == "public-homepage-current.html" || can(regex("^public-homepage-[a-f0-9]{64}\\.html$", var.public_homepage_html_document))
+    error_message = "Use an empty disabled value, exactly public-homepage-current.html, or public-homepage-<64 lowercase hex characters>.html."
   }
 }
