@@ -267,8 +267,10 @@ notes out of commits.
 its local, untracked plan variables only, preserving the existing strict admin
 settings and indefinite-job setting. The enabled configuration creates three
 private application subnets and one public managed NAT gateway in eu-south-1a.
-Only DataHandler and the outbox worker move; RDS, rotation, migration functions,
-existing subnet selection, database access and private endpoints remain intact.
+DataHandler, the outbox worker, password rotation and the migration function use
+them; RDS, existing subnet selection and database access remain intact. The
+console-created Secrets Manager interface endpoint is not managed here. Remove it
+only after a rotation and a migration both succeed from the private subnets.
 The S3 gateway endpoint also covers the new route tables.
 
 Budget for the regional NAT hourly charge, data processing, public IPv4 hourly

@@ -90,7 +90,7 @@ resource "aws_lambda_function" "db_migrator" {
   source_code_hash = filebase64sha256("migration-runner-placeholder.zip")
 
   vpc_config {
-    subnet_ids         = local.subnet_ids
+    subnet_ids         = local.application_subnet_ids
     security_group_ids = [aws_security_group.lambda_rds.id]
   }
 
