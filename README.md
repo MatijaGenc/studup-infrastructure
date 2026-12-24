@@ -284,6 +284,21 @@ Manager is reached through the NAT gateway; the former interface endpoint was
 removed after a rotation and a migration succeeded without it. The S3 gateway
 endpoint also covers the new route tables.
 
+### Separate test environment
+
+`test-environment/` describes an isolated copy of StudUp for fake accounts: its own
+database, secrets, storage, functions, API addresses and password-protected website
+(`test.studup.net`). It has its own state file, so running Terraform there cannot
+change production. It shares only the network, the NAT gateway, the DNS zone and the
+API certificate, which it looks up without managing.
+
+It sends no email until approved inboxes are listed in `email_allowlist` and a
+separate test key is stored. Creating it costs money and needs the owner's approval.
+Terraform describes all of it, and it is off by default. `scripts/test-environment.sh on`
+switches it on until 02:00 Croatian time, `off` switches it off and `status` shows the
+database state. `scripts/test-environment.sh plan` changes nothing. While it is off, an
+hourly schedule also stops the database that AWS restarts after seven days.
+
 ### Database availability and account activity
 
 RDS runs in one zone to save cost while traffic is low. A zone failure means
