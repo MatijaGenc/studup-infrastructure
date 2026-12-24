@@ -1,8 +1,40 @@
 # Account activity record. One multi-region trail of management events: the
-# first copy is free, so only the storage is billed.
+# first copy is free, so only the storage and one encryption key are billed.
 locals {
   activity_trail_name = "studup-account-activity"
   activity_trail_arn  = "arn:aws:cloudtrail:${data.aws_region.current.region}:${data.aws_caller_identity.current.account_id}:trail/studup-account-activity"
+}
+
+# Losing this key makes the stored records unreadable.
+resource "aws_kms_key" "account_activity" {
+  description             = "Encrypts the StudUp account activity record"
+  deletion_window_in_days = 30
+  policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [
+      {
+        Sid       = "AllowAccountAdministration"
+        Effect    = "Allow"
+        Principal = { AWS = "arn:aws:iam::${data.aws_caller_identity.current.account_id}:root" }
+        Action    = "kms:*"
+        Resource  = "*"
+      },
+      {
+        Sid       = "AllowTrailEncryption"
+        Effect    = "Allow"
+        Principal = { Service = "cloudtrail.amazonaws.com" }
+        Action    = ["kms:GenerateDataKey*", "kms:DescribeKey"]
+        Resource  = "*"
+        Condition = {
+          StringEquals = { "aws:SourceArn" = local.activity_trail_arn }
+        }
+      },
+    ]
+  })
+
+  lifecycle {
+    prevent_destroy = true
+  }
 }
 
 resource "aws_s3_bucket" "account_activity" {
@@ -24,8 +56,10 @@ resource "aws_s3_bucket_server_side_encryption_configuration" "account_activity"
   bucket = aws_s3_bucket.account_activity.id
   rule {
     apply_server_side_encryption_by_default {
-      sse_algorithm = "AES256"
+      sse_algorithm     = "aws:kms"
+      kms_master_key_id = aws_kms_key.account_activity.arn
     }
+    bucket_key_enabled = true
   }
 }
 
@@ -107,6 +141,7 @@ resource "aws_s3_bucket_policy" "account_activity" {
 resource "aws_cloudtrail" "account_activity" {
   name                          = local.activity_trail_name
   s3_bucket_name                = aws_s3_bucket.account_activity.id
+  kms_key_id                    = aws_kms_key.account_activity.arn
   is_multi_region_trail         = true
   include_global_service_events = true
   enable_log_file_validation    = true

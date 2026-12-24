@@ -26,6 +26,14 @@ test('activity records are private, protected and kept for one year', () => {
     assert.match(resourceBlock(trail, 'aws_s3_bucket_lifecycle_configuration', 'account_activity'), /\n\s+days = 365\n/)
 })
 
+test('records are encrypted with a protected key that only this trail may use', () => {
+    const key = resourceBlock(trail, 'aws_kms_key', 'account_activity')
+    assert.match(key, /prevent_destroy = true/)
+    assert.equal(key.match(/Service = "/g).length, 1)
+    assert.match(key, /"aws:SourceArn" = local\.activity_trail_arn/)
+    assert.match(resourceBlock(trail, 'aws_cloudtrail', 'account_activity'), /kms_key_id\s+= aws_kms_key\.account_activity\.arn/)
+})
+
 test('only this trail may write records, and only over TLS', () => {
     const policy = resourceBlock(trail, 'aws_s3_bucket_policy', 'account_activity')
     requireTransportDeny(policy, 'account_activity')

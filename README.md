@@ -289,7 +289,8 @@ downtime until it is restored from the 30-day backups. Set `multi_az = true` in
 `rds.tf` to bring back the standby; RDS applies it in the maintenance window.
 
 `cloudtrail.tf` records management events in every region for one year in a private
-bucket. A second trail or data events would be billed per event.
+bucket, encrypted with its own KMS key. Never delete that key while records are
+needed. A second trail or data events would be billed per event.
 
 Budget for the regional NAT hourly charge, data processing, public IPv4 hourly
 charge, internet transfer and possible cross-AZ transfer. A single NAT bounds
