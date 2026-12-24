@@ -137,6 +137,25 @@ data "aws_iam_policy_document" "github_frontend_deploy" {
     actions   = ["cloudfront:CreateInvalidation", "cloudfront:GetInvalidation"]
     resources = ["arn:aws:cloudfront::${data.aws_caller_identity.current.account_id}:distribution/E3QIPLNGFSS6DH"]
   }
+
+  # Publisher preflight reads only; preparation and the default grant no new access.
+  dynamic "statement" {
+    for_each = contains(["guarded", "enabled"], var.public_homepage_html_mode) ? [1] : []
+    content {
+      effect    = "Allow"
+      actions   = ["cloudfront:GetDistribution"]
+      resources = ["arn:aws:cloudfront::672791741750:distribution/E3QIPLNGFSS6DH"]
+    }
+  }
+
+  dynamic "statement" {
+    for_each = contains(["guarded", "enabled"], var.public_homepage_html_mode) ? [1] : []
+    content {
+      effect    = "Allow"
+      actions   = ["cloudfront:GetFunction"]
+      resources = ["arn:aws:cloudfront::672791741750:function/studup-public-homepage"]
+    }
+  }
 }
 
 resource "aws_iam_role_policy" "github_frontend_deploy" {
