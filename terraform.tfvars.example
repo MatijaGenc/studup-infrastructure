@@ -21,5 +21,3 @@
 # db_password        = ""
 # jwt_secret         = ""
 # email_api_key      = ""
-# vapid_public_key   = ""
-# vapid_private_key  = ""

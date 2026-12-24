@@ -21,6 +21,11 @@ resource "aws_eip" "lambda_nat" {
   count  = var.lambda_internet_egress_enabled ? 1 : 0
   domain = "vpc"
   tags   = { Name = "studup-lambda-egress" }
+
+  # A plan with the wrong egress value must fail instead of removing the address.
+  lifecycle {
+    prevent_destroy = true
+  }
 }
 
 resource "aws_nat_gateway" "lambda" {
@@ -29,6 +34,11 @@ resource "aws_nat_gateway" "lambda" {
   subnet_id         = "subnet-092c16abf2550d361"
   connectivity_type = "public"
   tags              = { Name = "studup-lambda-egress" }
+
+  # A plan with the wrong egress value must fail instead of removing the gateway.
+  lifecycle {
+    prevent_destroy = true
+  }
 }
 
 resource "aws_route_table" "lambda_private" {
