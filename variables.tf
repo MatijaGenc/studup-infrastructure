@@ -71,9 +71,9 @@ variable "data_handler_memory_size" {
 }
 
 variable "lambda_memory_size" {
-  description = "Outbox worker memory size in MB"
+  description = "Outbox worker memory size in MB. A normal run peaked at 243 MB, so 256 left no room."
   type        = number
-  default     = 256
+  default     = 512
 }
 
 variable "lambda_timeout" {
