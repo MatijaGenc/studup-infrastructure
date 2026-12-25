@@ -282,6 +282,17 @@ Manager is reached through the NAT gateway; the former interface endpoint was
 removed after a rotation and a migration succeeded without it. The S3 gateway
 endpoint also covers the new route tables.
 
+### Separate test environment
+
+`test-environment/` describes an isolated copy of StudUp for fake accounts: its own
+database, secrets, storage, functions, API addresses and password-protected website
+(`test.studup.net`). It has its own state file, so running Terraform there cannot
+change production. It shares only the network, the NAT gateway, the DNS zone and the
+API certificate, which it looks up without managing.
+
+It sends no email until approved inboxes are listed in `email_allowlist` and a
+separate test key is stored. Creating it costs money and needs the owner's approval.
+
 ### Database availability and account activity
 
 RDS runs in one zone to save cost while traffic is low. A zone failure means

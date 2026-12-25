@@ -79,3 +79,29 @@ misconfigurations:
           new key resource and policy plus cost, outside this hygiene change.
           Owner: platform owner / security owner. Re-review by 2027-03-31.
       expired_at: 2027-03-31
+
+    - id: AWS-0104
+      paths:
+          - "test-environment/network.tf"
+      statement: >-
+          Test functions reach AWS, email and push services over HTTPS only (TCP
+          443). Database traffic is limited to the test database's own group.
+          Owner: platform owner. Re-review by 2027-03-31.
+      expired_at: 2027-03-31
+
+    - id: AWS-0132
+      paths:
+          - "test-environment/storage.tf"
+      statement: >-
+          The buckets hold fake accounts' files only and use AES-256 encryption. A
+          customer managed key would add a monthly charge without protecting real
+          data. Owner: platform owner. Re-review by 2027-03-31.
+      expired_at: 2027-03-31
+
+    - id: AWS-0011
+      paths:
+          - "test-environment/website.tf"
+      statement: >-
+          The test website is behind a password and serves no real data, so it has
+          no paid firewall. Owner: platform owner. Re-review by 2027-03-31.
+      expired_at: 2027-03-31
