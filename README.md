@@ -244,11 +244,9 @@ A future rollout must follow these separate review gates:
    Do not wholesale-revert imported policy/OAC/public settings or remove assets
    still referenced by an edge version, browser or service worker.
 
-The reserved-path 404 applies at the www CDN only. Existing stage-one public S3
-GetObject grants are preserved, so direct S3 access to a public document is
-still possible. This proposal is neither an access-control boundary nor proof
-that the document has only one accessible URL; private-only bucket cutover
-remains a separate owner decision.
+The reserved-path 404 applies at the www CDN only. Direct S3 access is closed
+separately, see "Private website storage". This proposal alone is neither an
+access-control boundary nor proof that the document has only one accessible URL.
 
 ## Contributing
 
@@ -336,9 +334,9 @@ It handles every apex request, so no apex CloudFront read grant is added.
 
 The existing `studup-website` policy is adopted with a declarative import, then
 updated to add only CloudFront GetObject access scoped to the exact www
-distribution ARN. Its existing `Statement1` public GetObject grant is preserved.
-Both S3 website configurations, public-access settings and the apex public policy
-remain available for rollback and direct consumers. No website transport deny is
+distribution ARN. Stage 1 kept its `Statement1` public GetObject grant; stage 2
+removes it, see "Private website storage". Both S3 website configurations and the
+apex public policy remain. No website transport deny is
 introduced. Image OAI access and private CV access remain unchanged.
 
 Before any apply, review a saved deployment plan: expect one policy import/update,
@@ -351,13 +349,30 @@ allows the distribution transition while the scoped grant is installed.
 
 After an approved deployment, verify `/`, known SPA routes, genuine missing paths,
 assets, image query versions, unsigned CV denial, and apex paths/repeated queries.
-Wait for both distributions to finish deploying. Stage 2 private hardening requires
-separate review after serving proof and a decision about direct website consumers.
+Wait for both distributions to finish deploying.
+
+#### Private website storage (stage 2)
+
+The website bucket allows reads only from the www CloudFront distribution, and all
+four public-access blocks are on. Direct S3 addresses stop working for everyone
+except AWS users of this account. The website deploy role keeps its own access.
+
+Expect exactly two in-place updates in the plan: the website bucket policy and its
+public access block. After the approved apply, check within a minute:
+
+- `https://www.studup.net/`, `/auth` and one `/assets/` file return 200. Use a new
+  query string on the asset, or invalidate the cache, so the reply comes from S3.
+- `https://studup-website.s3.eu-south-1.amazonaws.com/index.html` returns 403.
+
+Rollback order matters, because S3 refuses a public policy while the block is on:
+first set the four public-access blocks to `false`, then restore the `Statement1`
+grant. Reverting this change in one apply would try the two steps in the wrong order.
 
 Rollback requires separately reviewed phases, including an explicit update and
 review of the compatibility guard for R1:
 
-1. R1: retain the managed website policy/import, public grants, public-access
+1. R1: first undo stage 2 in the order above, because the previous origins need the
+   public grant. Then retain the managed website policy/import, public grants, public-access
    settings, both website configurations, apex function association and OAC.
    Restore both distributions to their previous website origins and targets.
    Wait until **both** distributions are `Deployed` and verify serving.

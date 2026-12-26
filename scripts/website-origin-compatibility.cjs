@@ -322,8 +322,11 @@ function requireWebsiteCompatibility(sources) {
         }
         const access = get('aws_s3_bucket_public_access_block', name)
         attr(access, 'bucket', `aws_s3_bucket.${name}.id`)
-        for (const flag of ['block_public_policy', 'restrict_public_buckets']) attr(access, flag, 'false')
-        for (const flag of ['block_public_acls', 'ignore_public_acls']) attr(access, flag, name === 'website' ? 'false' : 'true')
+        for (const flag of ['block_public_policy', 'restrict_public_buckets'])
+            attr(access, flag, name === 'website' ? 'true' : 'false')
+        for (const flag of ['block_public_acls', 'ignore_public_acls']) attr(access, flag, 'true')
+        // The public grant must be gone before S3 starts refusing public policies.
+        if (name === 'website') attr(access, 'depends_on', '[aws_s3_bucket_policy.website_cloudfront]')
         const distribution = get('aws_cloudfront_distribution', distributionName)
         attr(distribution, 'enabled', 'true')
         assert.ok(!distribution.attrs.has('depends_on'), 'website compatibility: distribution ordering requires review')
@@ -432,11 +435,11 @@ function requireWebsiteCompatibility(sources) {
         assert.deepEqual(list.slice(index), [']'], 'website compatibility: literal Statement objects required')
         assert.equal(
             statements.length,
-            ['profile_images', 'website'].includes(bucket) ? 2 : 1,
+            bucket === 'profile_images' ? 2 : 1,
             'website compatibility: unexpected policy statements',
         )
         for (const [statementIndex, { node, text }] of statements.entries()) {
-            const oacGrant = bucket === 'website' && statementIndex === 1
+            const oacGrant = bucket === 'website'
             const deny = bucket === 'cv_files' || (bucket === 'profile_images' && statementIndex === 1)
             assert.equal(node.blocks.size, 0, 'website compatibility: unsupported statement blocks')
             assert.deepEqual(
@@ -473,12 +476,7 @@ function requireWebsiteCompatibility(sources) {
                         : '"*"',
                 )
                 // Terraform interpolation is an intentional literal source contract.
-                if (bucket === 'website') attr(node, 'Sid', '"Statement1"')
-                attr(
-                    node,
-                    'Resource',
-                    bucket === 'website' ? '"arn:aws:s3:::studup-website/*"' : `"\${aws_s3_bucket.${bucket}.arn}/*"`,
-                )
+                attr(node, 'Resource', `"\${aws_s3_bucket.${bucket}.arn}/*"`)
             }
         }
     }

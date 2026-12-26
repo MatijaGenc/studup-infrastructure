@@ -35,7 +35,13 @@ const mutations = [
     ],
     ['missing policy import', 's3.tf', 'to = aws_s3_bucket_policy.website_cloudfront', 'to = aws_s3_bucket_policy.other'],
     ['wrong import bucket', 's3.tf', 'id = "studup-website"', 'id = "other"'],
-    ['removed rollback public grant', 's3.tf', 'Sid       = "Statement1"', 'Sid       = "Changed"'],
+    [
+        'restored public website grant',
+        's3.tf',
+        '        Sid    = "AllowCloudFrontOAC"',
+        '        Sid = "Statement1"\n Effect = "Allow"\n Principal = "*"\n Action = "s3:GetObject"\n Resource = "arn:aws:s3:::studup-website/*"\n },\n {\n        Sid    = "AllowCloudFrontOAC"',
+    ],
+    ['missing order between policy and public block', 's3.tf', '  depends_on = [aws_s3_bucket_policy.website_cloudfront]\n', ''],
     ['widened OAC source', 's3.tf', '"AWS:SourceArn" = aws_cloudfront_distribution.studup.arn', '"AWS:SourceArn" = "*"'],
     ['changed OAC principal', 's3.tf', 'Service = "cloudfront.amazonaws.com"', 'Service = "s3.amazonaws.com"'],
     [
@@ -73,7 +79,8 @@ const mutations = [
         '// function_arn = aws_cloudfront_function.spa_routing.arn',
     ],
     ['changed canonical destination', 's3.tf', 'host_name = "www.studup.net"', 'host_name = "other.example"'],
-    ['unsafe public blocking', 's3.tf', 'block_public_policy     = false', 'block_public_policy     = true'],
+    ['reopened website access', 's3.tf', 'restrict_public_buckets = true', 'restrict_public_buckets = false'],
+    ['reopened website policy', 's3.tf', 'block_public_policy     = true', 'block_public_policy     = false'],
     ['missing image behavior', 'cloudfront.tf', 'path_pattern           = "images/*"', 'path_pattern           = "other/*"'],
     [
         'CV origin redirected to website',

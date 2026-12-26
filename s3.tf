@@ -29,12 +29,16 @@ resource "aws_s3_bucket_website_configuration" "website" {
   }
 }
 
+# Visitors reach the website only through CloudFront. The public grant is removed
+# from the bucket policy first, then public access is blocked.
 resource "aws_s3_bucket_public_access_block" "website" {
   bucket                  = aws_s3_bucket.website.id
-  block_public_acls       = false
-  ignore_public_acls      = false
-  block_public_policy     = false
-  restrict_public_buckets = false
+  block_public_acls       = true
+  ignore_public_acls      = true
+  block_public_policy     = true
+  restrict_public_buckets = true
+
+  depends_on = [aws_s3_bucket_policy.website_cloudfront]
 }
 
 resource "aws_s3_bucket_lifecycle_configuration" "website" {
@@ -258,8 +262,8 @@ resource "aws_s3_bucket_policy" "root_redirect_public_read" {
   })
 }
 
-# Adopt the existing public policy and preserve its exact grant for rollback and
-# direct website consumers. Private hardening is a separate reviewed stage.
+# Only the www CloudFront distribution may read the website files. See "Private
+# website storage" in README.md for the checks and the rollback.
 import {
   to = aws_s3_bucket_policy.website_cloudfront
   id = "studup-website"
@@ -270,13 +274,6 @@ resource "aws_s3_bucket_policy" "website_cloudfront" {
   policy = jsonencode({
     Version = "2012-10-17"
     Statement = [
-      {
-        Sid       = "Statement1"
-        Effect    = "Allow"
-        Principal = "*"
-        Action    = "s3:GetObject"
-        Resource  = "arn:aws:s3:::studup-website/*"
-      },
       {
         Sid    = "AllowCloudFrontOAC"
         Effect = "Allow"
