@@ -195,6 +195,10 @@ CachingDisabled policy: literal `/` rewrites to the selected document or alias, 
 direct `/public-homepage-*` requests return a no-store 404. A URI rewrite does
 not reselect the cache behavior; the internal root fetch retains its original
 root behavior. All other paths retain their existing handlers and origins.
+Enabled mode also clears the default root object. CloudFront replaces `/` with
+that object before it selects a behavior, so with `index.html` set the `/`
+behavior was never used (seen live on 27 December 2026 and returned to `guarded`).
+Every other mode keeps `index.html`.
 
 This is source preparation only. The local tests prove a token-identical
 default-off desired-configuration projection and literal-path function behavior,

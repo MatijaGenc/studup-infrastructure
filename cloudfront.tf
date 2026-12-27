@@ -52,8 +52,10 @@ resource "aws_cloudfront_distribution" "studup" {
   is_ipv6_enabled = true
   web_acl_id      = aws_wafv2_web_acl.cloudfront.arn
 
+  # CloudFront turns "/" into the default root object before it picks a behavior,
+  # so the "/" behavior only works while no default root object is set.
   aliases             = ["www.studup.net"]
-  default_root_object = "index.html"
+  default_root_object = var.public_homepage_html_mode == "enabled" ? "" : "index.html"
 
   origin {
     domain_name              = aws_s3_bucket.website.bucket_regional_domain_name

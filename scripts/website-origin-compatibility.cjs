@@ -109,6 +109,15 @@ function withoutHomepageBehaviors(items) {
         index = end
     }
     assert.equal(seen, 2, 'website compatibility: both optional homepage behaviors required')
+    // Outside enabled mode the reviewed condition is exactly the original index.
+    const start = result.indexOf('default_root_object') + 2
+    const condition = tokens('var.public_homepage_html_mode == "enabled" ? "" : "index.html"')
+    assert.deepEqual(
+        result.slice(start, start + condition.length),
+        condition,
+        'website compatibility: default root object requires review',
+    )
+    result.splice(start, condition.length, '"index.html"')
     return result
 }
 
