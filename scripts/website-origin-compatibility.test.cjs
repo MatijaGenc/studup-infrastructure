@@ -56,7 +56,8 @@ const mutations = [
         'function_arn = aws_cloudfront_function.root_redirect.arn',
         '# function_arn = aws_cloudfront_function.root_redirect.arn',
     ],
-    ['missing REST default index', 'cloudfront.tf', 'default_root_object = "index.html"', 'default_root_object = "other.html"'],
+    ['missing REST default index', 'cloudfront.tf', '? "" : "index.html"', '? "" : "other.html"'],
+    ['default index hides the homepage behavior', 'cloudfront.tf', '? "" : "index.html"', '? "index.html" : "index.html"'],
 
     [
         'unsigned OAC requests',
