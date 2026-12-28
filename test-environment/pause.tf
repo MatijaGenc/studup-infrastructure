@@ -8,12 +8,17 @@ variable "running" {
   default     = false
 }
 
-resource "aws_rds_instance_state" "test" {
-  identifier = aws_db_instance.test.identifier
-  state      = var.running ? "available" : "stopped"
+# The provider's own aws_rds_instance_state can stop a database but cannot start a
+# stopped one: it first waits until the database is available.
+resource "terraform_data" "power" {
+  triggers_replace = var.running
+
+  provisioner "local-exec" {
+    command = "${path.module}/power.sh ${var.running ? "available" : "stopped"}"
+  }
 
   # Move the automatic stop first, so it cannot stop a copy that is just starting.
-  depends_on = [aws_scheduler_schedule.automatic_stop]
+  depends_on = [aws_db_instance.test, aws_scheduler_schedule.automatic_stop]
 }
 
 # AWS starts a stopped database again after seven days. While the copy is off, an
