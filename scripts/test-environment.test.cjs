@@ -1,7 +1,9 @@
 const test = require('node:test')
 const assert = require('node:assert/strict')
 const { createHash } = require('node:crypto')
-const { readdirSync, readFileSync } = require('node:fs')
+const { mkdtempSync, readdirSync, readFileSync, writeFileSync } = require('node:fs')
+const { spawnSync } = require('node:child_process')
+const { tmpdir } = require('node:os')
 const { join } = require('node:path')
 
 const root = join(__dirname, '..')
@@ -75,7 +77,7 @@ test('the test copy sends no email by default', () => {
 
 test('the test copy is off by default and switches itself off after a test', () => {
     assert.match(source, /variable "running"[\s\S]*?default\s*=\s*false/)
-    assert.match(source, /state\s*=\s*var\.running \? "available" : "stopped"/)
+    assert.match(source, /power\.sh \$\{var\.running \? "available" : "stopped"\}/)
     assert.match(source, /state\s*=\s*var\.running \? "ENABLED" : "DISABLED"/)
     assert.match(source, /stop_schedule = var\.running \? "cron\(0 2 \* \* \? \*\)" : "cron\(30 \* \* \* \? \*\)"/)
     assert.match(source, /resources = \[aws_db_instance\.test\.arn\]/)
@@ -85,4 +87,40 @@ test('the switch works only in the test directory and never approves by itself',
     const script = readFileSync(join(root, 'scripts/test-environment.sh'), 'utf8')
     assert.match(script, /cd "\$\(dirname "\$0"\)\/\.\.\/test-environment"/)
     assert.ok(!script.includes('auto-approve'))
+    assert.deepEqual(
+        [...script.matchAll(/-target (\S+)/g)].map((match) => match[1]),
+        ['terraform_data.power', 'aws_cloudwatch_event_rule.worker', 'aws_scheduler_schedule.automatic_stop'],
+    )
+})
+
+test('the power step starts or stops only the test database, once', () => {
+    const directory = mkdtempSync(join(tmpdir(), 'studup-power-'))
+    // A stand-in for the AWS command: no network, and it records what was asked.
+    writeFileSync(
+        join(directory, 'aws'),
+        `#!/usr/bin/env bash
+echo "$*" >> "$FAKE/calls"
+case "$2" in
+describe-db-instances) cat "$FAKE/state" ;;
+start-db-instance) echo available > "$FAKE/state" ;;
+stop-db-instance) echo stopped > "$FAKE/state" ;;
+esac
+`,
+        { mode: 0o755 },
+    )
+    const run = (from, wanted) => {
+        writeFileSync(join(directory, 'state'), `${from}\n`)
+        writeFileSync(join(directory, 'calls'), '')
+        const result = spawnSync('bash', [join(root, 'test-environment/power.sh'), wanted], {
+            env: { PATH: `${directory}:${process.env.PATH}`, FAKE: directory, POLL_SECONDS: '0' },
+        })
+        assert.equal(result.status, 0)
+        const calls = readFileSync(join(directory, 'calls'), 'utf8').trim().split('\n')
+        assert.ok(calls.every((call) => call.includes('--db-instance-identifier studup-test')))
+        return calls.map((call) => call.split(' ')[1]).filter((call) => call !== 'describe-db-instances')
+    }
+    assert.deepEqual(run('stopped', 'available'), ['start-db-instance'])
+    assert.deepEqual(run('available', 'stopped'), ['stop-db-instance'])
+    assert.deepEqual(run('stopped', 'stopped'), [])
+    assert.deepEqual(run('available', 'available'), [])
 })
