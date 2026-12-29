@@ -4,6 +4,8 @@ function handler(event) {
     const routes = [
         '/prijava',
         '/privatnost',
+        '/uvjeti-koristenja',
+        '/podaci-o-tvrtki',
         '/pocetna',
         '/nadi-posao',
         '/nadi-studenata',

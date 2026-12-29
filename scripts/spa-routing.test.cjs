@@ -48,6 +48,8 @@ test('routes Croatian entries and trailing slashes while preserving query data',
     for (const uri of [
         '/prijava',
         '/privatnost',
+        '/uvjeti-koristenja',
+        '/podaci-o-tvrtki',
         '/pocetna',
         '/nadi-posao',
         '/nadi-studenata',
