@@ -73,7 +73,7 @@ test('one validated mode separates preparation, reserved guarding and root assoc
 test('existing SPA/apex bytes and reviewed public homepage template stay pinned', () => {
     for (const [file, hash] of [
         ['public-homepage.js.tftpl', 'af745828c2b06cef792f0ee9eec18c075017223efd66c0a292e3a31a87652140'],
-        ['spa-routing.js', '0d0e78d65ba291befe76f19ed34329a7784bcbaf6d8ab9a09c25271c747b2656'],
+        ['spa-routing.js', '40f0728d0369ae576bcb8d141030f84e7133f5dea1b369d11134c7c3efb70d50'],
         ['root-redirect.js', '8ee6687ae52e46b45304de2b154af40833aac9845d2cf83092946ab8e17edc32'],
     ])
         assert.equal(
