@@ -172,6 +172,22 @@ import, destroy, or reset production infrastructure from a local validation
 session. Production domains and managed resources include the website, API
 hosts, RDS, S3, CloudFront, WAF, and Secrets Manager.
 
+## Scheduled worker tasks
+
+EventBridge starts the outbox worker with a fixed `{ "task": … }` input. Without a
+task it sends waiting notifications.
+
+| Task                 | When                   |
+| -------------------- | ---------------------- |
+| none (outbox)        | Every minute           |
+| `account-deletions`  | Every hour             |
+| `availability-check` | Every 5 minutes        |
+| `work-reminders`     | Every day at 10:00 UTC |
+| `log-retention`      | Every day at 02:30 UTC |
+
+`log-retention` permanently deletes action log entries older than 12 months, as the
+privacy policy promises. Accounts under a legal hold are skipped.
+
 ## Dormant public homepage HTML proposal
 
 `public_homepage_html_mode` defaults to `disabled`. Its new function has count
