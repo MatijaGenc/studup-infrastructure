@@ -183,9 +183,10 @@ task it sends waiting notifications.
 | `account-deletions`  | Every hour             |
 | `availability-check` | Every 5 minutes        |
 | `work-reminders`     | Every day at 10:00 UTC |
+| `log-retention`      | Every day at 02:30 UTC |
 
-The worker also supports `log-retention`, which permanently deletes action log
-entries older than 12 months. It has no schedule yet and needs the owner's approval.
+`log-retention` permanently deletes action log entries older than 12 months, as the
+privacy policy promises. Accounts under a legal hold are skipped.
 
 ## Dormant public homepage HTML proposal
 

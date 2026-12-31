@@ -311,6 +311,28 @@ resource "aws_lambda_permission" "work_reminders_events" {
   source_arn    = aws_cloudwatch_event_rule.work_reminders.arn
 }
 
+# Once a day at night. The privacy policy promises this 12-month limit.
+resource "aws_cloudwatch_event_rule" "log_retention" {
+  name                = "studup-log-retention-schedule"
+  description         = "Deletes action log entries older than 12 months"
+  schedule_expression = "cron(30 2 * * ? *)"
+}
+
+resource "aws_cloudwatch_event_target" "log_retention" {
+  rule      = aws_cloudwatch_event_rule.log_retention.name
+  target_id = "studup-log-retention"
+  arn       = aws_lambda_function.outbox_worker.arn
+  input     = jsonencode({ task = "log-retention" })
+}
+
+resource "aws_lambda_permission" "log_retention_events" {
+  statement_id  = "AllowLogRetentionFromEventBridge"
+  action        = "lambda:InvokeFunction"
+  function_name = aws_lambda_function.outbox_worker.function_name
+  principal     = "events.amazonaws.com"
+  source_arn    = aws_cloudwatch_event_rule.log_retention.arn
+}
+
 resource "aws_cloudwatch_event_rule" "availability_check" {
   name                = "studup-availability-check-schedule"
   description         = "Checks that the public API, its database and the website respond"
