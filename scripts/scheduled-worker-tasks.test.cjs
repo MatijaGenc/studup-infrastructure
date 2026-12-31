@@ -18,6 +18,7 @@ function block(source, type, name) {
 for (const [name, task, schedule] of [
     ['account_deletions', 'account-deletions', 'rate(1 hour)'],
     ['availability_check', 'availability-check', 'rate(5 minutes)'],
+    ['work_reminders', 'work-reminders', 'cron(0 10 * * ? *)'],
 ]) {
     test(`${task} runs on the worker with its exact task name and a scoped permission`, () => {
         assert.ok(block(lambda, 'aws_cloudwatch_event_rule', name).includes(`"${schedule}"`))

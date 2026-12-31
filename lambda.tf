@@ -266,7 +266,7 @@ resource "aws_lambda_permission" "outbox_events" {
   source_arn    = aws_cloudwatch_event_rule.outbox_schedule.arn
 }
 
-# Both tasks reuse the outbox worker, so its deployment, rollback, permissions
+# These tasks reuse the outbox worker, so its deployment, rollback, permissions
 # and secrets apply unchanged. The worker must support them before this is applied.
 resource "aws_cloudwatch_event_rule" "account_deletions" {
   name                = "studup-account-deletions-schedule"
@@ -287,6 +287,28 @@ resource "aws_lambda_permission" "account_deletions_events" {
   function_name = aws_lambda_function.outbox_worker.function_name
   principal     = "events.amazonaws.com"
   source_arn    = aws_cloudwatch_event_rule.account_deletions.arn
+}
+
+# Once a day in the morning (11:00 in Croatia, 12:00 in summer), because it sends notifications to people.
+resource "aws_cloudwatch_event_rule" "work_reminders" {
+  name                = "studup-work-reminders-schedule"
+  description         = "Reminds students and employers to confirm finished work"
+  schedule_expression = "cron(0 10 * * ? *)"
+}
+
+resource "aws_cloudwatch_event_target" "work_reminders" {
+  rule      = aws_cloudwatch_event_rule.work_reminders.name
+  target_id = "studup-work-reminders"
+  arn       = aws_lambda_function.outbox_worker.arn
+  input     = jsonencode({ task = "work-reminders" })
+}
+
+resource "aws_lambda_permission" "work_reminders_events" {
+  statement_id  = "AllowWorkRemindersFromEventBridge"
+  action        = "lambda:InvokeFunction"
+  function_name = aws_lambda_function.outbox_worker.function_name
+  principal     = "events.amazonaws.com"
+  source_arn    = aws_cloudwatch_event_rule.work_reminders.arn
 }
 
 resource "aws_cloudwatch_event_rule" "availability_check" {
